@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { playWeek, type WeekReport } from '../../game/engine';
-import { anyClub, anyPlayer, anySide, cupMatchesFor } from '../../game/cups';
+import { anyClub, anyPlayer, anySide } from '../../game/cups';
 import { strength } from '../../game/match';
 import { initials, shortPlayerName } from '../../game/players';
 import type { GameState, LineupEntry, MatchEvent, MatchResult, Player, StrengthBreakdown } from '../../game/types';
@@ -26,6 +26,8 @@ export interface CupFlow {
   label: string;
   neutral: boolean;
   play: () => WeekReport;
+  /** Aggregate score or penalties once the tie is decided. */
+  note: () => string | undefined;
 }
 
 export function MatchFlow({ g, fixture, onDone, cup }: { g: GameState; fixture: { home: number; away: number }; onDone: () => void; update: () => void; cup?: CupFlow }) {
@@ -84,7 +86,7 @@ export function MatchFlow({ g, fixture, onDone, cup }: { g: GameState; fixture: 
       {stage === 'post' && match && (
         <div className="stack">
           <Scoreboard g={g} homeId={home.id} awayId={away.id} homeGoals={match.homeGoals} awayGoals={match.awayGoals} label="Full time" />
-          {cup && <TieNote g={g} homeId={home.id} />}
+          {cup?.note() && <div className="cup-banner">{cup.note()}</div>}
           <EventList g={g} homeId={home.id} awayId={away.id} events={match.events.filter((e) => e.type === 'goal' || e.type === 'red')} />
           <ManOfTheMatch g={g} match={match} />
           <div className="lineups">
@@ -283,8 +285,3 @@ function LiveMatch({ g, match, onFinish }: { g: GameState; match: MatchResult; o
   );
 }
 
-/** Aggregate score or penalties once a cup tie is decided. */
-function TieNote({ g, homeId }: { g: GameState; homeId: number }) {
-  const note = cupMatchesFor(g).find((m) => m.week === g.week && m.played && m.home === homeId)?.note;
-  return note ? <div className="cup-banner">{note}</div> : null;
-}

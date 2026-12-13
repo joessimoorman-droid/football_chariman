@@ -3,7 +3,10 @@ import {
   boardMood, nextPlayerFixture, objectiveLabel, ordinal, playerClub, playerFixtureThisWeek, playerGroup, playMidweek, playWeek, refuseResignation, resign,
   type WeekReport,
 } from '../../game/engine';
-import { anyClub, countryName, cupMatchThisWeek, cupStatus, isForeign, nationOf, nextCupMatch, type CupMatch } from '../../game/cups';
+import {
+  anyClub, continentalMatchesFor, continentalMatchNow, countryName, cupMatchesFor, cupMatchThisWeek, cupStatus, isForeign, nationOf, nextCupMatch, playContinentalStep,
+  type CupMatch,
+} from '../../game/cups';
 import { Flag } from '../Flag';
 import { computeTable } from '../../game/league';
 import type { Fixture } from '../../game/types';
@@ -32,6 +35,7 @@ export function HomeScreen({ g, update, goTo }: ScreenProps & { goTo: (t: Tab) =
   const preseason = g.week < 2;
   const cupNow = g.phase === 'season' ? cupMatchThisWeek(g) : undefined;
   const cupNext = g.phase === 'season' ? nextCupMatch(g) : undefined;
+  const ccNow = continentalMatchNow(g);
 
   const onContinue = () => {
     if (g.phase === 'seasonEnd') return;
@@ -56,7 +60,13 @@ export function HomeScreen({ g, update, goTo }: ScreenProps & { goTo: (t: Tab) =
   return (
     <div className="stack home-grid">
       <div className="home-main">
-        {g.phase === 'seasonEnd' && <SeasonEnd g={g} update={update} />}
+        {ccNow && <CupMatchCard g={g} m={ccNow} />}
+        {ccNow && (
+          <button className="btn primary big continue" onClick={() => setCupFlow(ccNow)}>
+            Continue to continental match ▸
+          </button>
+        )}
+        {g.phase === 'seasonEnd' && <SeasonEnd g={g} update={update} blocked={!!ccNow} />}
 
         {cupNow && <CupMatchCard g={g} m={cupNow} />}
 
@@ -117,7 +127,7 @@ export function HomeScreen({ g, update, goTo }: ScreenProps & { goTo: (t: Tab) =
 
         <SeasonProgress g={g} onWindow={() => goTo('transfers')} />
 
-        {(g.cup || g.continental?.nationOf[club.id]) && (
+        {g.phase === 'season' && g.cup && (
           <Card onClick={() => goTo('league')} className="cups-card">
             <b>Cups</b>
             {g.cup && (
@@ -125,14 +135,9 @@ export function HomeScreen({ g, update, goTo }: ScreenProps & { goTo: (t: Tab) =
                 <span className="muted">{g.cup.name}:</span> {cupStatus(g, 'cup')}
               </div>
             )}
-            {g.continental?.nationOf[club.id] && (
-              <div className="small">
-                <span className="muted">{g.continental.name}:</span> {cupStatus(g, 'continental')}
-              </div>
-            )}
             {cupNext && cupNext !== cupNow && cupNext.week > g.week && (
               <div className="small" style={{ marginTop: 4, fontWeight: 700 }}>
-                Next: {cupNext.round}, week {cupNext.week + 1}, {cupNext.neutral ? 'neutral ground' : cupNext.home === club.id ? 'home' : 'away'} v{' '}
+                Next: {cupNext.round}, {cupNext.when.toLowerCase()}, {cupNext.neutral ? 'neutral ground' : cupNext.home === club.id ? 'home' : 'away'} v{' '}
                 {anyClub(g, cupNext.home === club.id ? cupNext.away : cupNext.home).shortName}
               </div>
             )}
@@ -220,7 +225,9 @@ export function HomeScreen({ g, update, goTo }: ScreenProps & { goTo: (t: Tab) =
           cup={{
             label: cupFlow.label,
             neutral: cupFlow.neutral,
-            play: () => playMidweek(g),
+            play: () => (cupFlow.competition === 'continental' ? playContinentalStep(g) : playMidweek(g)),
+            note: () =>
+              (cupFlow.competition === 'continental' ? continentalMatchesFor(g) : cupMatchesFor(g)).find((m) => m.week === cupFlow.week && m.home === cupFlow.home && m.played)?.note,
           }}
           onDone={() => {
             setCupFlow(null);
@@ -292,7 +299,7 @@ function CupMatchCard({ g, m }: { g: GameState; m: CupMatch }) {
   const opp = anyClub(g, oppId);
   return (
     <Card className="next-match cup-match" style={{ background: 'var(--kit1)', color: 'var(--kit1-text)' }}>
-      <div className="next-label">This week · midweek cup tie</div>
+      <div className="next-label">{m.competition === 'continental' ? `After the season · ${m.when}` : 'This week · midweek cup tie'}</div>
       <div className="next-comp">{m.label}</div>
       <div className="next-teams">
         <div className="next-team">
