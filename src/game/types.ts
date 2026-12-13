@@ -364,6 +364,10 @@ export interface GameState {
   version: number;
   slot: number;
   savedAt: number;
+  /** Stable id for this career across devices, used by cloud saves. */
+  careerId?: string;
+  /** Counts the player's actions, so a sync can tell whether this copy changed. */
+  changes?: number;
   rngState: number;
   nation: NationId;
   chairmanName: string;

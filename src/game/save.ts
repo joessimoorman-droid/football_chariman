@@ -23,6 +23,25 @@ export interface SaveMeta {
   leagueName: string;
   savedAt: number;
   kit: { primary: string; secondary: string };
+  careerId?: string;
+  changes?: number;
+}
+
+/** What this device last agreed with the cloud copy of a career. */
+export interface SyncRecord {
+  careerId: string;
+  /** Cloud revision this device last uploaded or downloaded. */
+  rev: number;
+  /** The career's change counter at that moment. */
+  changes: number;
+}
+
+export function newCareerId(): string {
+  try {
+    return crypto.randomUUID();
+  } catch {
+    return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}-${Math.random().toString(36).slice(2)}`;
+  }
 }
 
 const memory = new Map<string, unknown>();
@@ -132,11 +151,15 @@ function metaFor(state: GameState, leagueName: string): SaveMeta {
     leagueName,
     savedAt: state.savedAt,
     kit: club.kit,
+    careerId: state.careerId,
+    changes: state.changes,
   };
 }
 
-export async function saveGame(state: GameState, leagueName: string): Promise<void> {
-  state.savedAt = Date.now();
+export async function saveGame(state: GameState, leagueName: string, opts: { keepSavedAt?: boolean } = {}): Promise<void> {
+  if (!opts.keepSavedAt) state.savedAt = Date.now();
+  state.careerId ??= newCareerId();
+  state.changes ??= 0;
   const meta = metaFor(state, leagueName);
   // Game, card and last slot go in one transaction so they never disagree.
   await run<void>(
@@ -173,12 +196,39 @@ export async function deleteSave(slot: number): Promise<void> {
     (s) => {
       s.delete(`game-${slot}`);
       s.delete(`meta-${slot}`);
+      s.delete(`sync-${slot}`);
     },
     () => {
       memory.delete(`game-${slot}`);
       memory.delete(`meta-${slot}`);
+      memory.delete(`sync-${slot}`);
     },
   );
+}
+
+export async function getSyncRecord(slot: number): Promise<SyncRecord | undefined> {
+  return get<SyncRecord>(`sync-${slot}`);
+}
+
+export async function setSyncRecord(slot: number, record: SyncRecord | null): Promise<void> {
+  await run<void>(
+    'readwrite',
+    (s) => {
+      if (record) s.put(record, `sync-${slot}`);
+      else s.delete(`sync-${slot}`);
+    },
+    () => {
+      if (record) memory.set(`sync-${slot}`, record);
+      else memory.delete(`sync-${slot}`);
+    },
+  );
+}
+
+/** Stores a career that came from the cloud, keeping its own save time. */
+export async function storeCloudCopy(game: GameState, slot: number, leagueName: string, rev: number): Promise<void> {
+  game.slot = slot;
+  await saveGame(game, leagueName, { keepSavedAt: true });
+  await setSyncRecord(slot, { careerId: game.careerId!, rev, changes: game.changes ?? 0 });
 }
 
 /** A backup file the player can keep outside the browser. */
@@ -203,6 +253,9 @@ export async function importSave(text: string, slot: number): Promise<SaveMeta> 
   }
   const game = data.game;
   game.slot = slot;
+  // A second copy of a career already on this device becomes a career of its own.
+  const others = await listSaves();
+  if (!game.careerId || others.some((m) => m.slot !== slot && m.careerId === game.careerId)) game.careerId = newCareerId();
   await saveGame(game, data.meta.leagueName);
   return metaFor(game, data.meta.leagueName);
 }

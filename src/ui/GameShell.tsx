@@ -1,6 +1,9 @@
 import { useState } from 'react';
 import { formatMoney, playerClub, playerGroup } from '../game/engine';
 import type { GameState } from '../game/types';
+import { progress, when } from '../cloud/format';
+import type { CloudMeta, CloudStatus } from '../cloud/types';
+import { furtherAlong } from '../cloud/sync';
 import { Badge, Card, textOn } from './common';
 import { downloadBackup } from './backup';
 import { ClubScreen } from './screens/ClubScreen';
@@ -32,7 +35,18 @@ export function GameShell({
   onExit,
   saveError,
   retrySave,
-}: ScreenProps & { onExit: () => void; saveError: string | null; retrySave: () => void }) {
+  cloudStatus,
+  onKeepThisDevice,
+  onUseCloud,
+}: ScreenProps & {
+  onExit: () => void;
+  saveError: string | null;
+  retrySave: () => void;
+  cloudStatus: CloudStatus;
+  onKeepThisDevice: () => void;
+  onUseCloud: () => void;
+}) {
+  const [showCloud, setShowCloud] = useState(false);
   const [tab, setTab] = useState<Tab>('home');
   const club = playerClub(g);
   const group = playerGroup(g);
@@ -56,6 +70,11 @@ export function GameShell({
           </div>
         </div>
         <div className={`topbar-money ${club.finances.balance < 0 ? 'neg' : ''}`}>{formatMoney(g, club.finances.balance)}</div>
+        {cloudStatus.state !== 'off' && (
+          <button className={`icon-btn cloud-dot ${cloudStatus.state}`} onClick={() => setShowCloud((v) => !v)} aria-label={cloudLabel(cloudStatus)} title={cloudLabel(cloudStatus)}>
+            ☁<span className="cloud-mark">{cloudStatus.state === 'synced' ? '✓' : cloudStatus.state === 'uploading' ? '↑' : cloudStatus.state === 'idle' ? '' : '!'}</span>
+          </button>
+        )}
         <button className="icon-btn" onClick={onExit} aria-label="Save and exit to menu" title="Menu">
           ☰
         </button>
@@ -76,6 +95,12 @@ export function GameShell({
             </div>
           </div>
         )}
+        {showCloud && cloudStatus.state !== 'conflict' && cloudStatus.state !== 'off' && (
+          <div className={`notice ${cloudStatus.state === 'offline' ? 'bad' : ''}`} onClick={() => setShowCloud(false)}>
+            {cloudLabel(cloudStatus)}
+          </div>
+        )}
+        {cloudStatus.state === 'conflict' && <CloudConflict g={g} cloud={cloudStatus.cloud} onKeepThisDevice={onKeepThisDevice} onUseCloud={onUseCloud} />}
         {g.career && <CareerOver g={g} onExit={onExit} />}
         {!g.career && tab === 'home' && <HomeScreen g={g} update={update} goTo={setTab} />}
         {!g.career && tab === 'squad' && <SquadScreen g={g} update={update} />}
@@ -135,6 +160,59 @@ function CareerOver({ g, onExit }: { g: GameState; onExit: () => void }) {
       <button className="btn primary big" onClick={onExit}>
         Back to the menu
       </button>
+    </div>
+  );
+}
+
+function cloudLabel(s: CloudStatus): string {
+  switch (s.state) {
+    case 'synced':
+      return 'Saved to the cloud.';
+    case 'uploading':
+      return 'Saving to the cloud…';
+    case 'idle':
+      return 'Cloud saves are on. This career is uploaded after each week.';
+    case 'offline':
+      return `Not saved to the cloud yet: ${s.message} Your progress is still saved on this device, and the game tries again after the next week.`;
+    case 'conflict':
+      return 'This career was also played on another device.';
+    default:
+      return '';
+  }
+}
+
+function CloudConflict({
+  g,
+  cloud,
+  onKeepThisDevice,
+  onUseCloud,
+}: {
+  g: GameState;
+  cloud: CloudMeta;
+  onKeepThisDevice: () => void;
+  onUseCloud: () => void;
+}) {
+  const better = furtherAlong(g, cloud);
+  return (
+    <div className="notice bad stack-tight">
+      <strong>This career was also played on {cloud.device === 'another device' ? 'another device' : `your ${cloud.device}`}.</strong>
+      <span>Choose which version to keep. The other one is replaced.</span>
+      <span>
+        <b>This device:</b> {progress(g.season, g.week)}, saved {when(g.savedAt)}
+        {better === 'local' ? ' (further on)' : ''}
+      </span>
+      <span>
+        <b>Cloud:</b> {progress(cloud.season, cloud.week)}, saved {when(cloud.savedAt)}
+        {better === 'cloud' ? ' (further on)' : ''}
+      </span>
+      <div className="row-actions">
+        <button className={`btn small ${better === 'local' ? '' : 'ghost'}`} onClick={onKeepThisDevice}>
+          Keep this device's
+        </button>
+        <button className={`btn small ${better === 'cloud' ? '' : 'ghost'}`} onClick={onUseCloud}>
+          Use the cloud one
+        </button>
+      </div>
     </div>
   );
 }
