@@ -417,3 +417,33 @@ export function managerWishlist(state: GameState): WishItem[] {
   const order = { GK: 0, DEF: 1, MID: 2, ATT: 3 };
   return wishes.sort((a, b) => order[lineOf(a.position)] - order[lineOf(b.position)]).slice(0, 3);
 }
+
+export interface WindowStatus {
+  open: boolean;
+  /** Short headline, e.g. "Transfer window open". */
+  title: string;
+  /** When it closes or opens next. */
+  detail: string;
+  /** Week ranges (0-based, end exclusive) the windows cover this season. */
+  ranges: [number, number][];
+}
+
+export function windowStatus(state: GameState): WindowStatus {
+  const w = winterStart(state);
+  const ranges: [number, number][] = [
+    [0, SUMMER_WINDOW_WEEKS],
+    [w, w + WINTER_WINDOW_WEEKS],
+  ];
+  const weeks = (n: number) => `${n} week${n === 1 ? '' : 's'}`;
+  if (state.phase === 'seasonEnd') return { open: true, title: 'Transfer window open', detail: 'The summer window is open until week 6 of next season.', ranges };
+  if (state.week < SUMMER_WINDOW_WEEKS) {
+    const left = SUMMER_WINDOW_WEEKS - state.week;
+    return { open: true, title: 'Transfer window open', detail: `Summer window closes in ${weeks(left)} (after week ${SUMMER_WINDOW_WEEKS}).`, ranges };
+  }
+  if (state.week < w) return { open: false, title: 'Transfer window closed', detail: `Winter window opens in ${weeks(w - state.week)} (week ${w + 1}).`, ranges };
+  if (state.week < w + WINTER_WINDOW_WEEKS) {
+    const left = w + WINTER_WINDOW_WEEKS - state.week;
+    return { open: true, title: 'Transfer window open', detail: `Winter window closes in ${weeks(left)} (after week ${w + WINTER_WINDOW_WEEKS}).`, ranges };
+  }
+  return { open: false, title: 'Transfer window closed', detail: 'Shut until the summer. It reopens when the season ends.', ranges };
+}

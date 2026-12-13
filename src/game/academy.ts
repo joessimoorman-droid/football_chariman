@@ -49,6 +49,7 @@ export function youthIntake(state: GameState, rng: Rng): Player[] {
     const gem = rng.chance(0.03 + club.academy * 0.006 + hoy * 0.01);
     p.potential = Math.min(97, Math.max(p.rating + 8, base + rng.range(-8, 10) + club.academy * 1.3 + hoy * 2 + (gem ? rng.range(12, 22) : 0)));
     p.academy = true;
+    p.seasonStartRating = p.rating;
     p.wage = Math.round(wageFor(p.rating) * 0.3);
     p.contractYears = 3;
     state.players[p.id] = p;

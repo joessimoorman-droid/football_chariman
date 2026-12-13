@@ -146,6 +146,7 @@ export function startSeason(state: GameState): void {
   state.phase = 'season';
   const newId = () => state.nextId++;
   for (const g of state.groups) g.fixtures = makeFixtures(rng, g.clubIds, L, newId);
+  for (const p of Object.values(state.players)) p.seasonStartRating = p.rating;
 
   const idx = squadIndex(state);
   setObjective(state, idx);
@@ -884,6 +885,8 @@ export function migrate(state: GameState): GameState {
     initClubSystems(state, rng);
     state.rngState = rng.state;
   }
+  // Saves from before rating progress was tracked start counting from now.
+  for (const p of Object.values(state.players)) p.seasonStartRating ??= p.rating;
   return state;
 }
 
