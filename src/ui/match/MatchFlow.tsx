@@ -55,7 +55,7 @@ export function MatchFlow({ g, fixture, onDone }: { g: GameState; fixture: Fixtu
             <LineupColumn g={g} entries={pre.home} kitClub={home.id} />
             <LineupColumn g={g} entries={pre.away} kitClub={away.id} />
           </div>
-          <div className="match-actions">
+          <div className="match-actions sticky">
             <button className="btn primary big" onClick={() => kickOff(true)}>
               ▶ Play
             </button>
@@ -249,7 +249,7 @@ function LiveMatch({ g, match, onFinish }: { g: GameState; match: MatchResult; o
         ))}
         {shown.length === 0 && <div className="muted center">Kick-off! Waiting for the first moment…</div>}
       </div>
-      <div className="match-actions">
+      <div className="match-actions sticky">
         {done ? (
           <button className="btn primary big" onClick={onFinish}>
             Player ratings ▸

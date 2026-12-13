@@ -11,6 +11,9 @@ import { MatchFlow } from '../match/MatchFlow';
 import { ResultsList } from '../match/ResultsList';
 import { SeasonEnd } from '../SeasonEnd';
 import { Sheet } from '../common';
+import { windowStatus } from '../../game/transfers';
+import type { GameState } from '../../game/types';
+import { PRESEASON_WEEKS } from '../../game/league';
 
 export function HomeScreen({ g, update, goTo }: ScreenProps & { goTo: (t: Tab) => void }) {
   const [flow, setFlow] = useState<Fixture | null>(null);
@@ -95,6 +98,8 @@ export function HomeScreen({ g, update, goTo }: ScreenProps & { goTo: (t: Tab) =
           {thisWeek ? 'Continue to match ▸' : preseason ? 'Continue pre-season ▸' : 'Continue to next week ▸'}
         </button>
       )}
+
+      <SeasonProgress g={g} onWindow={() => goTo('transfers')} />
 
       {g.managers[club.managerId].name.endsWith('(caretaker)') && (
         <Card onClick={() => goTo('club')} style={{ borderLeft: '6px solid var(--bad)' }}>
@@ -181,5 +186,41 @@ export function HomeScreen({ g, update, goTo }: ScreenProps & { goTo: (t: Tab) =
         </Sheet>
       )}
     </div>
+  );
+}
+
+function SeasonProgress({ g, onWindow }: { g: GameState; onWindow: () => void }) {
+  const club = playerClub(g);
+  const ours = playerGroup(g).fixtures.filter((f) => f.home === club.id || f.away === club.id);
+  const played = ours.filter((f) => f.played).length;
+  const ended = g.phase === 'seasonEnd';
+  const total = g.seasonWeeks || 1;
+  const pct = ended ? 100 : (g.week / total) * 100;
+  const w = windowStatus(g);
+  const label = ended
+    ? `Season ${g.season}/${String(g.season + 1).slice(2)} is over`
+    : g.week < PRESEASON_WEEKS
+      ? `Pre-season, week ${g.week + 1} of ${total}`
+      : `Week ${g.week + 1} of ${total}`;
+  return (
+    <Card onClick={onWindow}>
+      <div className="row-between">
+        <b>{label}</b>
+        <span className={`window-badge ${w.open ? 'open' : 'closed'}`}>{w.open ? 'Window open' : 'Window closed'}</span>
+      </div>
+      <div className="season-track" aria-label={`${Math.round(pct)}% of the season played`}>
+        {w.ranges.map(([a, b]) => (
+          <div key={a} className="window" style={{ left: `${(a / total) * 100}%`, width: `${((b - a) / total) * 100}%` }} />
+        ))}
+        <div className="done" style={{ width: `${pct}%` }} />
+      </div>
+      <div className="muted small">
+        {played} of {ours.length} league matches played · <span className="legend-dot" />
+        transfer windows
+      </div>
+      <div className="small" style={{ marginTop: 4, fontWeight: 700 }}>
+        {w.detail}
+      </div>
+    </Card>
   );
 }

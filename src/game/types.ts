@@ -59,6 +59,8 @@ export interface Player {
   /** Starts the player expects out of the club's league matches, as a share 0-1. */
   expectedPlaytime: number;
   recentStarts: number; // rolling, decays each week
+  /** Rating when the current season started, to show who is improving. */
+  seasonStartRating?: number;
 }
 
 export interface Manager {
