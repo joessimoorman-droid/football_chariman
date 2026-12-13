@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { formatMoney, playerClub, playerGroup } from '../game/engine';
 import type { GameState } from '../game/types';
 import { Badge, Card, textOn } from './common';
+import { downloadBackup } from './backup';
 import { ClubScreen } from './screens/ClubScreen';
 import { FinancesScreen } from './screens/FinancesScreen';
 import { HomeScreen } from './screens/HomeScreen';
@@ -25,7 +26,13 @@ export interface ScreenProps {
   update: () => void;
 }
 
-export function GameShell({ g, update, onExit }: ScreenProps & { onExit: () => void }) {
+export function GameShell({
+  g,
+  update,
+  onExit,
+  saveError,
+  retrySave,
+}: ScreenProps & { onExit: () => void; saveError: string | null; retrySave: () => void }) {
   const [tab, setTab] = useState<Tab>('home');
   const club = playerClub(g);
   const group = playerGroup(g);
@@ -55,6 +62,20 @@ export function GameShell({ g, update, onExit }: ScreenProps & { onExit: () => v
       </header>
 
       <main className="content">
+        {saveError && (
+          <div className="notice bad save-error">
+            <strong>Your progress is not being saved.</strong> The browser refused to store it ({saveError}). Keep this page open and tap Try again. If it keeps failing,
+            download a backup from the menu before closing the page.
+            <div className="row-actions">
+              <button className="btn small" onClick={retrySave}>
+                Try again
+              </button>
+              <button className="btn small ghost" onClick={() => downloadBackup(g)}>
+                Download backup
+              </button>
+            </div>
+          </div>
+        )}
         {g.career && <CareerOver g={g} onExit={onExit} />}
         {!g.career && tab === 'home' && <HomeScreen g={g} update={update} goTo={setTab} />}
         {!g.career && tab === 'squad' && <SquadScreen g={g} update={update} />}
