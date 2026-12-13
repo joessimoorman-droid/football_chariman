@@ -321,7 +321,7 @@ tr.zone-relegation .pos { border-left-color: var(--bad); }
 .staff-main { flex: 1; min-width: 0; }
 .staff-name { font-weight: 800; }
 .staff-sub { font-size: 0.8rem; color: var(--muted); }
-.btn-row { display: flex; gap: 8px; }
+.btn-row { display: flex; gap: 8px; flex-wrap: wrap; }
 .btn-row .btn { flex: 1; }
 .window-banner { border-radius: 14px; padding: 10px 14px; font-weight: 800; background: #dcfce7; color: #14532d; }
 .window-banner.closed { background: #e2e8f0; color: #334155; }
@@ -503,3 +503,10 @@ tr.zone-relegation .pos { border-left-color: var(--bad); }
   .btn:not(:disabled):hover { filter: brightness(1.06); }
   .segmented button:not(.on):hover { background: rgba(255,255,255,0.55); }
 }
+
+/* Loaning players out */
+.loan-offer { display: flex; flex-direction: column; gap: 8px; }
+.loan-offer-head { display: flex; gap: 10px; align-items: center; }
+.loan-offer .btn-row { align-items: center; justify-content: space-between; }
+.loan-offer .btn-row .btn { flex: 0 0 auto; }
+.chip.good-chip { background: #dcfce7; color: var(--good); }

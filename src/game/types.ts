@@ -65,6 +65,28 @@ export interface Player {
   recentStarts: number; // rolling, decays each week
   /** Rating when the current season started, to show who is improving. */
   seasonStartRating?: number;
+  /** Out on loan from the player club to another club. The player still belongs to his own club (clubId). */
+  loan?: PlayerLoan;
+}
+
+/** A spell out on loan (not to be confused with bank loans, see Loan). */
+export interface PlayerLoan {
+  /** Host club id, or 0 for a non-league side outside the simulated leagues. */
+  clubId: number;
+  clubName: string;
+  /** League tier of the host; 6 for non-league. */
+  tier: number;
+  /** When the player comes back, as season*100+week. */
+  endsAt: number;
+  /** Share of the wage the host club pays, 0-100. */
+  hostWagePct: number;
+  startRating: number;
+  startSeason: number;
+  startWeek: number;
+  apps: number;
+  goals: number;
+  /** Non-league only: chance of starting each match week. */
+  playShare?: number;
 }
 
 export interface Manager {
