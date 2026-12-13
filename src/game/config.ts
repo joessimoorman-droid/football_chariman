@@ -25,8 +25,16 @@ export const MATCH = {
   minGoals: 0.15,
   maxGoals: 4.5,
   disallowedShare: 0.07,
-  yellowsPerTeam: 1.7,
-  redChance: 0.035,
+  yellowsPerTeam: 1.6,
+  /** A booked player plays more carefully: their chance of another card is scaled by this. */
+  bookedCaution: 0.25,
+  /** Straight reds per team per match (second yellows come on top). */
+  redChance: 0.022,
+  /** Per player short: own scoring is multiplied by the first, the opponent's by the second. */
+  shortHandedAttack: 0.65,
+  shortHandedDefence: 1.3,
+  /** The opponent's scoring is multiplied by this while an outfield player is in goal. */
+  makeshiftKeeper: 1.7,
   injuryChance: 0.12,
 };
 

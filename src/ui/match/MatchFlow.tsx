@@ -17,6 +17,7 @@ const EVENT_ICON: Record<MatchEvent['type'], string> = {
   sub: '🔁',
   injury: '✚',
   chance: '•',
+  keeper: '🧤',
 };
 
 export function MatchFlow({ g, fixture, onDone }: { g: GameState; fixture: Fixture; onDone: () => void; update: () => void }) {

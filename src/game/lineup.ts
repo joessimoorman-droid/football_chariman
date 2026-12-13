@@ -48,11 +48,12 @@ export function pickLineup(squad: Player[], manager: Manager): Lineup {
     .filter((e): e is { slot: Position; player: Player } => !!e.player)
     .map((e) => ({ playerId: e.player.id, slot: e.slot }));
 
-  const bench = available
+  const rest = available
     .filter((p) => !used.has(p.id))
-    .sort((a, b) => b.rating * (b.fitness / 100) - a.rating * (a.fitness / 100))
-    .slice(0, 7)
-    .map((p) => p.id);
+    .sort((a, b) => b.rating * (b.fitness / 100) - a.rating * (a.fitness / 100));
+  // Always name a reserve keeper on the bench when there is one.
+  const spareKeeper = rest.find((p) => p.positions.includes('GK'));
+  const bench = (spareKeeper ? [spareKeeper, ...rest.filter((p) => p !== spareKeeper).slice(0, 6)] : rest.slice(0, 7)).map((p) => p.id);
 
   return { starters, bench };
 }
