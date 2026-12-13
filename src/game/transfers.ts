@@ -210,7 +210,7 @@ export function offerContract(state: GameState, talk: ContractTalk, o: ContractO
 export function canBuy(state: GameState, totalCost: number): string | null {
   if (!windowOpen(state)) return 'The transfer window is closed.';
   if (underEmbargo(state)) return 'The club is under a transfer embargo until the bank balance is back above zero.';
-  const squad = Object.values(state.players).filter((p) => p.clubId === state.playerClubId && !p.academy).length;
+  const squad = Object.values(state.players).filter((p) => p.clubId === state.playerClubId && !p.academy && !p.loan).length;
   if (squad >= SQUAD.maxSize) return `Your squad is full (${SQUAD.maxSize} players). Sell or release someone first.`;
   if (state.clubs[state.playerClubId].finances.balance < totalCost) return "You can't afford this deal.";
   return null;
@@ -283,6 +283,7 @@ export function releasePlayer(state: GameState, playerId: number): void {
   const club = state.clubs[state.playerClubId];
   addMoney(club, 'Transfer fees', -releaseCost(p));
   p.clubId = 0;
+  p.loan = undefined;
   p.contractYears = 0;
   p.freeSince = state.season;
   p.sellOnPct = undefined;
@@ -301,6 +302,7 @@ function sellPlayer(state: GameState, p: Player, buyerId: number, buyerName: str
   if (favourite) club.fanMood = Math.max(5, club.fanMood - 6);
   p.clubId = buyerId;
   p.listed = false;
+  p.loan = undefined;
   if (buyerId === 0) {
     p.abroadClub = buyerName;
     p.region = p.region === state.nation ? ROW : p.region;
@@ -359,6 +361,7 @@ export const MAX_BIDS_LISTED = 2;
 export function setListed(state: GameState, playerId: number, listed: boolean): string | null {
   const p = state.players[playerId];
   if (!p || p.clubId !== state.playerClubId || p.academy) return 'Only first-team players at your club can be listed.';
+  if (p.loan && listed) return `${p.lastName} is out on loan. Recall him first.`;
   if (!!p.listed === listed) return null;
   p.listed = listed;
   if (listed) {
@@ -383,9 +386,9 @@ function makeBid(state: GameState, rng: Rng, p: Player, fee: number, exclude: nu
 
 /** Other clubs bid for your players while the window is open. Listed players draw more, cheaper bids. */
 export function generateBids(state: GameState, rng: Rng): void {
-  state.incomingBids = state.incomingBids.filter((b) => b.expiresWeek > state.week && state.players[b.playerId]?.clubId === state.playerClubId);
+  state.incomingBids = state.incomingBids.filter((b) => b.expiresWeek > state.week && state.players[b.playerId]?.clubId === state.playerClubId && !state.players[b.playerId].loan);
   if (!windowOpen(state) || state.phase === 'seasonEnd') return;
-  const squad = Object.values(state.players).filter((p) => p.clubId === state.playerClubId && !p.academy);
+  const squad = Object.values(state.players).filter((p) => p.clubId === state.playerClubId && !p.academy && !p.loan);
   const level = levelQuality(state);
   // Listed players: clubs know they're available and come in near the listed price.
   for (const p of rng.shuffle(squad.filter((x) => x.listed))) {
@@ -444,7 +447,7 @@ export interface WishItem {
 export function managerWishlist(state: GameState): WishItem[] {
   const club = state.clubs[state.playerClubId];
   const manager = state.managers[club.managerId];
-  const squad = Object.values(state.players).filter((p) => p.clubId === club.id && !p.academy && p.injuryWeeks < 6);
+  const squad = Object.values(state.players).filter((p) => p.clubId === club.id && !p.academy && !p.loan && p.injuryWeeks < 6);
   const slots = FORMATIONS[manager.formation];
   const xiAvg = [...squad].sort((a, b) => b.rating - a.rating).slice(0, 11).reduce((s, p) => s + p.rating, 0) / 11;
   const wishes: WishItem[] = [];

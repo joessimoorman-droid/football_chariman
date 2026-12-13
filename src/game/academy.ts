@@ -18,11 +18,11 @@ export function intakeWeek(state: GameState): number {
 }
 
 export function academyOf(state: GameState): Player[] {
-  return Object.values(state.players).filter((p) => p.clubId === state.playerClubId && p.academy);
+  return Object.values(state.players).filter((p) => p.clubId === state.playerClubId && p.academy && !p.loan);
 }
 
 export function firstTeamOf(state: GameState): Player[] {
-  return Object.values(state.players).filter((p) => p.clubId === state.playerClubId && !p.academy);
+  return Object.values(state.players).filter((p) => p.clubId === state.playerClubId && !p.academy && !p.loan);
 }
 
 /**
@@ -60,7 +60,7 @@ export function youthIntake(state: GameState, rng: Rng): Player[] {
 
 export function promoteToFirstTeam(state: GameState, playerId: number): string | null {
   const p = state.players[playerId];
-  if (!p?.academy) return null;
+  if (!p?.academy || p.loan) return null;
   if (firstTeamOf(state).length >= SQUAD.maxSize) return `The first team is full (${SQUAD.maxSize}). Sell or release someone first.`;
   p.academy = false;
   p.wage = Math.max(p.wage, Math.round(wageFor(p.rating) * 0.7));
@@ -74,6 +74,7 @@ export function releaseFromAcademy(state: GameState, playerId: number): void {
   if (!p) return;
   p.clubId = 0;
   p.academy = false;
+  p.loan = undefined;
   p.contractYears = 0;
 }
 

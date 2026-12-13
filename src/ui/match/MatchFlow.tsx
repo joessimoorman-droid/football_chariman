@@ -5,6 +5,7 @@ import { initials, shortPlayerName } from '../../game/players';
 import type { Fixture, GameState, LineupEntry, MatchEvent, MatchResult, StrengthBreakdown } from '../../game/types';
 import { Avatar, Badge, MatchRatingPill, RatingPill, textOn } from '../common';
 import { ResultsList } from './ResultsList';
+import { playingClubId } from '../../game/loanOut';
 
 type Stage = 'pre' | 'live' | 'post' | 'others';
 
@@ -181,7 +182,7 @@ function ManOfTheMatch({ g, match }: { g: GameState; match: MatchResult }) {
   if (!best) return null;
   const p = g.players[best.playerId];
   if (!p) return null;
-  const club = g.clubs[p.clubId];
+  const club = g.clubs[playingClubId(p)] ?? g.clubs[p.clubId];
   return (
     <div className="card motm">
       <Avatar text={initials(p)} kit={club.kit} size={44} />
@@ -206,7 +207,7 @@ function EventList({ g, events }: { g: GameState; events: MatchEvent[] }) {
           <span className="ev-min">{e.minute}'</span>
           <span className="ev-icon">{EVENT_ICON[e.type]}</span>
           <span className="ev-text">{e.text}</span>
-          {e.type === 'goal' && <span className="ev-club">{g.clubs[e.side === 'home' ? g.players[e.playerId]?.clubId ?? 0 : g.players[e.playerId]?.clubId ?? 0]?.shortName}</span>}
+          {e.type === 'goal' && <span className="ev-club">{g.clubs[g.players[e.playerId] ? playingClubId(g.players[e.playerId]) : 0]?.shortName}</span>}
         </div>
       ))}
     </div>

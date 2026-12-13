@@ -14,6 +14,8 @@ import { LISTED_PRICE, playerValue, releaseCost, releasePlayer, setListed, windo
 import { formatMoney } from '../../game/engine';
 import { Negotiation } from '../transfers/Negotiation';
 import type { ScreenProps } from '../GameShell';
+import { LoanSheet, LoansView } from './LoanSheet';
+import { loanedOut } from '../../game/loanOut';
 import { academyOf, academyPlaces, ACADEMY_LEAVE_AGE, intakeWeek, promoteToFirstTeam, releaseFromAcademy } from '../../game/academy';
 
 const LINES: { id: Line; label: string }[] = [
@@ -38,7 +40,8 @@ export function SquadScreen({ g, update }: ScreenProps) {
   const manager = g.managers[club.managerId];
   const squad = squadOf(g, club.id).sort((a, b) => b.rating - a.rating);
   const [selected, setSelected] = useState<Player | null>(null);
-  const [view, setView] = useState<'first' | 'academy'>('first');
+  const [view, setView] = useState<'first' | 'academy' | 'loans'>('first');
+  const [loaning, setLoaning] = useState<Player | null>(null);
   const [sub, setSub] = useState<View>('lineup');
   const chem = Math.round(teamChemistry(squad, squad, manager));
   const wageBill = squad.reduce((s, p) => s + p.wage, 0);
@@ -67,9 +70,13 @@ export function SquadScreen({ g, update }: ScreenProps) {
         <button className={view === 'academy' ? 'on' : ''} onClick={() => setView('academy')}>
           Academy <small>{academyOf(g).length}</small>
         </button>
+        <button className={view === 'loans' ? 'on' : ''} onClick={() => setView('loans')}>
+          Loans <small>{loanedOut(g).length}</small>
+        </button>
       </div>
 
-      {view === 'academy' && <AcademyView g={g} update={update} />}
+      {view === 'academy' && <AcademyView g={g} update={update} onLoan={setLoaning} />}
+      {view === 'loans' && <LoansView g={g} update={update} onLoan={setLoaning} />}
 
       {view === 'first' && (
         <div className="segmented compact" role="tablist">
@@ -117,6 +124,7 @@ export function SquadScreen({ g, update }: ScreenProps) {
       {view === 'first' && sub === 'mood' && <MoodView g={g} squad={squad} row={row} />}
 
       {selected && <PlayerSheet g={g} p={selected} squad={squad} update={update} onClose={() => setSelected(null)} />}
+      {loaning && <LoanSheet g={g} p={loaning} update={update} onClose={() => setLoaning(null)} onDone={() => { setLoaning(null); setView('loans'); }} />}
     </div>
   );
 }
@@ -321,6 +329,8 @@ function MoodView({ g, squad, row }: { g: GameState; squad: Player[]; row: RowFn
 function PlayerSheet({ g, p, squad, update, onClose }: { g: ScreenProps['g']; p: Player; squad: Player[]; update: () => void; onClose: () => void }) {
   const [renewing, setRenewing] = useState(false);
   const [releasing, setReleasing] = useState(false);
+  const [loaning, setLoaning] = useState(false);
+  if (loaning) return <LoanSheet g={g} p={p} update={update} onClose={() => setLoaning(false)} onDone={onClose} />;
   if (renewing)
     return (
       <Negotiation
@@ -455,6 +465,9 @@ function PlayerSheet({ g, p, squad, update, onClose }: { g: ScreenProps['g']; p:
         >
           {p.listed ? 'Take off list' : 'List for sale'}
         </button>
+        <button className="btn" onClick={() => setLoaning(true)}>
+          Loan out
+        </button>
         <button className="btn ghost" onClick={() => setReleasing(true)}>
           Release
         </button>
@@ -486,7 +499,7 @@ function PlayerSheet({ g, p, squad, update, onClose }: { g: ScreenProps['g']; p:
   );
 }
 
-function AcademyView({ g, update }: ScreenProps) {
+function AcademyView({ g, update, onLoan }: ScreenProps & { onLoan: (p: Player) => void }) {
   const club = playerClub(g);
   const kids = academyOf(g).sort((a, b) => b.potential - a.potential);
   const [msg, setMsg] = useState<string | null>(null);
@@ -505,7 +518,7 @@ function AcademyView({ g, update }: ScreenProps) {
           <b>{g.phase !== 'season' || weeksToIntake < 0 ? 'next season' : weeksToIntake === 0 ? 'this week' : `in ${weeksToIntake} week${weeksToIntake === 1 ? '' : 's'}`}</b>
         </div>
         <p className="muted small">
-          Youngsters train and grow here without counting towards the squad. Promote the best to the first team; anyone still here at {ACADEMY_LEAVE_AGE} leaves. A better academy
+          Youngsters train and grow here without counting towards the squad. They don't play matches, so they grow more slowly than players who do: loan them out for match time. Promote the best to the first team; anyone still here at {ACADEMY_LEAVE_AGE} leaves. A better academy
           brings more and better kids. Upgrade it under Club → Stadium.
         </p>
       </Card>
@@ -531,6 +544,9 @@ function AcademyView({ g, update }: ScreenProps) {
                   }}
                 >
                   Promote
+                </button>
+                <button className="btn small" onClick={() => onLoan(p)}>
+                  Loan out
                 </button>
                 <button
                   className="btn small ghost"

@@ -16,6 +16,7 @@ import { scoutingWeek, regionCost, topUpPools } from './scouting';
 import { coachFactor, physioFactor, refreshStaffMarket } from './staff';
 import { askingPrice, EMBARGO_AFTER_WEEKS, refreshTransferList, generateBids, levelQuality, managerWishlist, playerValue, windowOpen } from './transfers';
 import { academySeasonStart, intakeWeek, youthIntake } from './academy';
+import { endLoan, loanWageBill, nonLeagueWeek, playingClubId, returnFinishedLoans, trackLoanMatch, trainingFor } from './loanOut';
 import {
   adjustRelation, aiManagerChanges, maybePoach, relationFactor, topUpFreeManagers,
 } from './managers';
@@ -30,16 +31,19 @@ import {
 export function squadIndex(state: GameState): Map<number, Player[]> {
   const idx = new Map<number, Player[]>();
   for (const p of Object.values(state.players)) {
-    if (p.academy) continue;
-    const list = idx.get(p.clubId);
+    // Loanees play for the host club, academy youngsters included.
+    if (p.academy && !p.loan) continue;
+    const clubId = playingClubId(p);
+    if (clubId === 0) continue;
+    const list = idx.get(clubId);
     if (list) list.push(p);
-    else idx.set(p.clubId, [p]);
+    else idx.set(clubId, [p]);
   }
   return idx;
 }
 
 export function squadOf(state: GameState, clubId: number): Player[] {
-  return Object.values(state.players).filter((p) => p.clubId === clubId && !p.academy);
+  return Object.values(state.players).filter((p) => playingClubId(p) === clubId && (!p.academy || !!p.loan));
 }
 
 export function groupOf(state: GameState, clubId: number): LeagueGroup {
@@ -217,12 +221,13 @@ export function playWeek(state: GameState): WeekReport {
         homeExtra: homeClub.isPlayer ? pitchHomeBonus(state.stadium) : 0,
       });
       applyMatchToPlayers(rng, result, state.players, homeSquad, awaySquad);
+      trackLoanMatch(state, result);
       if (homeClub.isPlayer || awayClub.isPlayer) {
         // The physio shortens new injuries (the +1 covers this week's tick).
         for (const e of result.events) {
           const p = state.players[e.playerId];
           const pitch = homeClub.isPlayer ? pitchInjuryFactor(state.stadium) : 1;
-          if (e.type === 'injury' && p.clubId === club.id) p.injuryWeeks = Math.max(1, Math.round((p.injuryWeeks - 1) * physioFactor(state) * pitch)) + 1;
+          if (e.type === 'injury' && p.clubId === club.id && !p.loan) p.injuryWeeks = Math.max(1, Math.round((p.injuryWeeks - 1) * physioFactor(state) * pitch)) + 1;
         }
       }
       f.played = true;
@@ -254,6 +259,7 @@ export function playWeek(state: GameState): WeekReport {
   }
 
   weeklyFinances(state, club, pGroup.tier);
+  nonLeagueWeek(state, rng);
   weeklyPlayerUpkeep(state, idx, rng);
   for (const line of scoutingWeek(state, rng, (p) => askingPrice(state, p), levelQuality(state) + 4)) addNews(state, 'Scout report', line, 'neutral');
   generateBids(state, rng);
@@ -280,6 +286,7 @@ export function playWeek(state: GameState): WeekReport {
   state.lastPlayerMatch = playerMatch;
   state.week++;
   state.rngState = rng.state;
+  returnFinishedLoans(state);
 
   if (state.week >= state.seasonWeeks) endSeason(state);
   return { playerMatch, groupResults };
@@ -294,7 +301,7 @@ function updateClubAfterMatch(club: Club, scored: number, conceded: number): voi
 
 function weeklyFinances(state: GameState, club: Club, tier: number): void {
   const squad = squadOf(state, club.id);
-  addMoney(club, 'Player wages', -squad.reduce((s, p) => s + p.wage, 0));
+  addMoney(club, 'Player wages', -squad.reduce((s, p) => s + p.wage, 0) - loanWageBill(state));
   addMoney(club, 'Manager wage', -state.managers[club.managerId].wage);
   addMoney(club, 'Club running costs', -Math.round(FINANCE.staffPerWeek[tier] * NATIONS[state.nation].money * 0.6));
   const staffWages = state.staff.reduce((sum, x) => sum + x.wage, 0);
@@ -332,8 +339,8 @@ function weeklyPlayerUpkeep(state: GameState, idx: Map<number, Player[]>, rng: R
     p.recentStarts *= 0.82;
     p.morale += (62 - p.morale) * 0.08;
     if (monthly) {
-      const training = p.academy ? (state.clubs[p.clubId]?.academy ?? 5) : (state.clubs[p.clubId]?.trainingGround ?? 5);
-      const change = monthlyDevelopment(rng, p, training, p.clubId === club.id ? coachFactor(state, p.positions[0]) : 1);
+      const training = trainingFor(state, p);
+      const change = monthlyDevelopment(rng, p, training, p.clubId === club.id && !p.loan ? coachFactor(state, p.positions[0]) : 1);
       if (p.clubId === club.id && Math.round(p.rating) - Math.round(p.rating - change) >= 1 && change > 0.8) {
         improvements.push(`${fullName(p)} (+${Math.round(change)})`);
       }
@@ -658,6 +665,7 @@ export function beginNextSeason(state: GameState): void {
     p.contractYears--;
     if (p.contractYears > 0) continue;
     if (p.clubId === club.id) {
+      if (p.loan) endLoan(state, p.id);
       leaving.push(fullName(p));
       p.clubId = 0;
       p.listed = false;
@@ -713,6 +721,8 @@ export function beginNextSeason(state: GameState): void {
         continue;
       }
       // AI clubs: replace their weakest players with signings at their new level.
+      // Players on loan from you are not theirs to release.
+      for (let i = squad.length - 1; i >= 0; i--) if (squad[i].loan) squad.splice(i, 1);
       squad.sort((a, b) => a.rating - b.rating);
       const replace = Math.max(0, Math.min(5, squad.length - 16));
       for (let i = 0; i < replace; i++) {
@@ -765,7 +775,7 @@ export function beginNextSeason(state: GameState): void {
   refreshStaffMarket(state, rng);
   state.rngState = rng.state;
   startSeason(state);
-  const ending = squadOf(state, club.id).filter((p) => p.contractYears === 1);
+  const ending = Object.values(state.players).filter((p) => p.clubId === club.id && !p.academy && p.contractYears === 1);
   if (ending.length) addNews(state, 'Contracts ending this season', `${ending.map(fullName).join(', ')} will leave for free next summer unless they sign new deals. Offer one from their player card.`, 'neutral');
 }
 
