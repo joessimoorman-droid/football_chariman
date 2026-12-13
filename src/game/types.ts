@@ -483,7 +483,7 @@ export interface GameState {
   startSeason: number;
   /** This season's domestic cup. Missing in saves from before cups existed. */
   cup?: Cup | null;
-  /** This season's Continental Champions Cup. */
+  /** The latest Continental Champions Cup: played after the season it follows, then kept to look back on. */
   continental?: ContinentalCup | null;
   /** Set when the club wins the Continental Champions Cup, the game's win condition. */
   victory?: Victory | null;
@@ -512,7 +512,7 @@ export interface CupTie {
 
 export interface CupRound {
   name: string;
-  /** Week of each leg (one entry for one-off ties). */
+  /** When each leg is played (one entry for one-off ties): a week for the domestic cup, a matchday for the continental cup. */
   weeks: number[];
   ties: CupTie[];
   /** Clubs that skip this round and go straight into the next one. */
@@ -528,24 +528,35 @@ export interface Cup {
   rounds: CupRound[];
   /** Every club that entered, best ranked first. */
   entrants: number[];
+  /** Tiered entry: round 1 is tier 5 only, each later round adds the next tier up. Missing in the first cups, where everyone entered in round 1. */
+  tiered?: boolean;
   winner?: number;
 }
 
+/**
+ * The Continental Champions Cup, played after the league season ends and
+ * finished before the next one starts. It runs in matchdays (steps).
+ */
 export interface ContinentalCup {
   name: string;
+  /** The league season it follows. */
   season: number;
-  /** Groups of four, double round robin. Uses tier 0. */
+  /** Next matchday to play, 0-based; CONTINENTAL_STEPS when it is over. */
+  step: number;
+  /** Groups of four, double round robin. Uses tier 0; fixture weeks are matchdays. */
   groups: LeagueGroup[];
-  groupWeeks: number[];
-  /** Planned weeks for the knockout rounds: last 16, quarter-finals, semi-finals, final. */
-  koSchedule: number[][];
+  groupSteps: number[];
+  /** Matchdays of the knockout rounds: qualifying round, last 16, quarter-finals, semi-finals, final. */
+  koSteps: number[][];
   knockout: CupRound[];
-  /** Clubs from abroad, kept apart from the national leagues. */
+  /** Clubs from abroad, kept apart from the national leagues. Players and managers are dropped once they are out. */
   foreignClubs: Record<number, Club>;
   foreignManagers: Record<number, Manager>;
   foreignPlayers: Record<number, Player>;
   /** Nation code of every entrant. */
   nationOf: Record<number, string>;
+  /** League finish of every entrant in its nation's top tier. */
+  finish: Record<number, number>;
   winner?: number;
 }
 

@@ -18,7 +18,14 @@ export function winterStart(state: GameState): number {
   return PRESEASON_WEEKS + Math.floor(leagueWeeks(state.nation) / 2);
 }
 
+/** Squads are frozen while the club plays in the Continental Champions Cup after the season. */
+function inContinental(state: GameState): boolean {
+  const cc = state.continental;
+  return !!cc && state.phase === 'seasonEnd' && cc.season === state.season && cc.step < 15 && !!cc.nationOf[state.playerClubId];
+}
+
 export function windowOpen(state: GameState): boolean {
+  if (inContinental(state)) return false;
   if (state.phase === 'seasonEnd') return true;
   if (state.week < SUMMER_WINDOW_WEEKS) return true;
   const w = winterStart(state);
@@ -26,6 +33,7 @@ export function windowOpen(state: GameState): boolean {
 }
 
 export function windowText(state: GameState): string {
+  if (inContinental(state)) return 'Window closed: squads are frozen for the Continental Champions Cup. It opens once your run ends.';
   if (state.phase === 'seasonEnd') return 'Summer window is open';
   if (state.week < SUMMER_WINDOW_WEEKS) return `Summer window closes after week ${SUMMER_WINDOW_WEEKS}`;
   const w = winterStart(state);
@@ -541,6 +549,7 @@ export function windowStatus(state: GameState): WindowStatus {
     [w, w + WINTER_WINDOW_WEEKS],
   ];
   const weeks = (n: number) => `${n} week${n === 1 ? '' : 's'}`;
+  if (inContinental(state)) return { open: false, title: 'Transfer window closed', detail: 'Squads are frozen for the Continental Champions Cup. The summer window opens once your run ends.', ranges };
   if (state.phase === 'seasonEnd') return { open: true, title: 'Transfer window open', detail: 'The summer window is open until week 6 of next season.', ranges };
   if (state.week < SUMMER_WINDOW_WEEKS) {
     const left = SUMMER_WINDOW_WEEKS - state.week;

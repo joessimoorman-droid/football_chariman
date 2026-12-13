@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { aggregate, anyClub, countryName, cupStatus, nationOf, tieNote } from '../../game/cups';
+import { aggregate, anyClub, countryName, cupStatus, KO_NAMES, nationOf, seasonLabel, tieNote } from '../../game/cups';
 import { computeTable } from '../../game/league';
 import { CUPS } from '../../game/config';
 import type { CupRound, CupTie, GameState } from '../../game/types';
@@ -30,7 +30,10 @@ export function DomesticCupView({ g }: { g: GameState }) {
         <div className="cup-title">🏆 {cup.name}</div>
         <div className="small">{cupStatus(g, 'cup')}</div>
         {cup.winner !== undefined && cup.winner !== me && <div className="muted small">Winners: {anyClub(g, cup.winner).name}</div>}
-        <div className="muted small">One-off ties. The club from the lower tier plays at home, and a draw goes straight to penalties. The final is at a neutral ground.</div>
+        <div className="muted small">
+          Tier 5 clubs start in the first round, and each round adds the next tier up until the top tier joins in the fifth. Every round is a random draw of one-off ties, played midweek.
+          The club from the lower tier plays at home, a draw goes straight to penalties, and an odd club out gets a bye. The final is at a neutral ground.
+        </div>
       </Card>
       <RoundPicker
         rounds={cup.rounds}
@@ -43,8 +46,8 @@ export function DomesticCupView({ g }: { g: GameState }) {
       />
       <div className="muted small">
         {round.name}, week {round.weeks[0] + 1} · {round.ties.length} tie{round.ties.length === 1 ? '' : 's'}
-        {round.byes.length ? ` · ${round.byes.length} clubs come in at the next round` : ''}
-        {round.byes.includes(me) ? ' (you included)' : ''}
+        {cup.tiered && index < 5 ? ` · tier ${5 - index} clubs ${index === 0 ? 'start' : 'join'} here` : ''}
+        {round.byes.length ? ` · bye: ${round.byes.map((id) => anyClub(g, id).shortName).join(', ')}` : ''}
       </div>
       <div className="ties">
         {shown.map((t) => (
@@ -61,7 +64,10 @@ export function DomesticCupView({ g }: { g: GameState }) {
           Still to come:{' '}
           {cup.roundNames
             .slice(cup.rounds.length)
-            .map((n, i) => `${n} (week ${cup.schedule[cup.rounds.length + i][0] + 1})`)
+            .map((n, i) => {
+              const r = cup.rounds.length + i;
+              return `${n} (week ${cup.schedule[r][0] + 1}${cup.tiered && r < 5 ? `, tier ${5 - r} joins` : ''})`;
+            })
             .join(', ')}
         </div>
       )}
@@ -69,19 +75,20 @@ export function DomesticCupView({ g }: { g: GameState }) {
   );
 }
 
+const HOW_IT_WORKS = `48 clubs from eight nations. The top ${CUPS.continentalDirect} of each top tier go straight into the groups; places 3 to ${CUPS.continentalQualifying} play a two-legged qualifying round for the other 16 places. The top two of each group of four reach two-legged knockout rounds, and the final is one match at a neutral ground. It is played after the league season, with squads frozen until your run ends.`;
+
 /** Shown in the League tab: the Continental Champions Cup groups and knockout rounds. */
 export function ContinentalView({ g }: { g: GameState }) {
   const cc = g.continental;
   const me = g.playerClubId;
-  const [view, setView] = useState<'groups' | 'knockout'>(cc && cc.knockout.length ? 'knockout' : 'groups');
+  const [view, setView] = useState<'groups' | 'knockout'>(cc && cc.groups.length && cc.knockout.length === 1 ? 'groups' : 'knockout');
   const [picked, setPicked] = useState<number | null>(null);
   if (!cc) {
     return (
       <Card>
         <b>The Continental Champions Cup</b>
         <div className="muted small">
-          The best clubs of eight nations meet in groups, then two-legged knockout rounds and a one-off final. It starts again next season. Finish in the top{' '}
-          {CUPS.continentalPlaces} of the top tier to get in. Winning it is the ultimate goal.
+          {HOW_IT_WORKS} The first edition is played after this season. Winning it is the ultimate goal.
         </div>
       </Card>
     );
@@ -93,6 +100,9 @@ export function ContinentalView({ g }: { g: GameState }) {
     <div className="stack">
       <Card className="cup-head">
         <div className="cup-title">⭐ {cc.name}</div>
+        <div className="muted small">
+          {seasonLabel(cc.season)} edition{cc.season < g.season ? '. The next one is played after this season.' : ', played after the league season.'}
+        </div>
         <div className="small">{cupStatus(g, 'continental')}</div>
         {cc.winner !== undefined && cc.winner !== me && (
           <div className="muted small">
@@ -100,16 +110,15 @@ export function ContinentalView({ g }: { g: GameState }) {
           </div>
         )}
         <div className="muted small">
-          32 clubs from eight nations. Top two in each group go through to two-legged knockout rounds; a level tie goes to penalties. The final is one match at a neutral ground.
-          Winning it is the ultimate goal.
+          {HOW_IT_WORKS} Winning it is the ultimate goal.
         </div>
       </Card>
       <div className="segmented compact">
-        <button className={view === 'groups' ? 'on' : ''} onClick={() => setView('groups')}>
-          Groups
+        <button className={view === 'groups' ? 'on' : ''} onClick={() => setView('groups')} disabled={!cc.groups.length}>
+          Groups{cc.groups.length ? '' : ' (after qualifying)'}
         </button>
-        <button className={view === 'knockout' ? 'on' : ''} onClick={() => setView('knockout')} disabled={!cc.knockout.length}>
-          Knockout{cc.knockout.length ? '' : ` (from week ${cc.koSchedule[0][0] + 1})`}
+        <button className={view === 'knockout' ? 'on' : ''} onClick={() => setView('knockout')}>
+          Knockout
         </button>
       </div>
       {view === 'groups' && (
@@ -121,7 +130,7 @@ export function ContinentalView({ g }: { g: GameState }) {
               <div key={grp.id} className={`card cc-group ${grp === myGroup ? 'mine-group' : ''}`}>
                 <div className="row-between">
                   <b>{grp.name}</b>
-                  <span className="muted small">{done === 0 ? `starts week ${cc.groupWeeks[0] + 1}` : `${done / 2} of 6 matchdays`}</span>
+                  <span className="muted small">{done / 2} of 6 games played</span>
                 </div>
                 <table className="league mini">
                   <thead>
@@ -161,9 +170,11 @@ export function ContinentalView({ g }: { g: GameState }) {
       )}
       {view === 'knockout' && cc.knockout.length > 0 && (
         <>
-          <RoundPicker rounds={cc.knockout} names={['Last 16', 'Quarter-finals', 'Semi-finals', 'Final']} index={index} onPick={setPicked} />
+          <RoundPicker rounds={cc.knockout} names={KO_NAMES} index={index} onPick={setPicked} />
           <div className="muted small">
-            {cc.knockout[index].weeks.length > 1 ? `Weeks ${cc.knockout[index].weeks.map((w) => w + 1).join(' and ')}` : `Week ${cc.knockout[index].weeks[0] + 1}, neutral ground`}
+            {cc.knockout[index].weeks.length > 1
+              ? `Two legs, matchdays ${cc.knockout[index].weeks.map((w) => w + 1).join(' and ')}`
+              : `One match, matchday ${cc.knockout[index].weeks[0] + 1}, at a neutral ground`}
           </div>
           <div className="ties">
             {[...cc.knockout[index].ties]

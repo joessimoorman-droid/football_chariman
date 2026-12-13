@@ -1,4 +1,5 @@
 import { beginNextSeason, ordinal, playerClub } from '../game/engine';
+import { cupSeasonNotes } from '../game/cups';
 import { Card } from './common';
 import type { ScreenProps } from './GameShell';
 
@@ -9,8 +10,9 @@ const OUTCOME_TEXT = {
   stayed: 'Season over',
 };
 
-export function SeasonEnd({ g, update }: ScreenProps) {
+export function SeasonEnd({ g, update, blocked }: ScreenProps & { blocked: boolean }) {
   const s = g.lastSeasonSummary;
+  const cupNotes = cupSeasonNotes(g);
   const club = playerClub(g);
   if (!s) return null;
   return (
@@ -33,10 +35,10 @@ export function SeasonEnd({ g, update }: ScreenProps) {
           </ul>
         </Card>
       )}
-      {s.cupNotes && s.cupNotes.length > 0 && (
+      {cupNotes.length > 0 && (
         <Card title="Cups">
           <ul className="plain-list">
-            {s.cupNotes.map((n, i) => (
+            {cupNotes.map((n, i) => (
               <li key={i}>{n}</li>
             ))}
           </ul>
@@ -49,15 +51,17 @@ export function SeasonEnd({ g, update }: ScreenProps) {
           ))}
         </ul>
       </Card>
-      <button
-        className="btn primary big continue"
-        onClick={() => {
-          beginNextSeason(g);
-          update();
-        }}
-      >
-        Start season {g.season + 1}/{String(g.season + 2).slice(2)} ▸
-      </button>
+      {!blocked && (
+        <button
+          className="btn primary big continue"
+          onClick={() => {
+            beginNextSeason(g);
+            update();
+          }}
+        >
+          Start season {g.season + 1}/{String(g.season + 2).slice(2)} ▸
+        </button>
+      )}
     </div>
   );
 }

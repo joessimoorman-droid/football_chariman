@@ -16,7 +16,7 @@ import { scoutingWeek, regionCost, topUpPools } from './scouting';
 import { coachFactor, physioFactor, refreshStaffMarket } from './staff';
 import { askingPrice, EMBARGO_AFTER_WEEKS, refreshTransferList, generateBids, levelQuality, managerWishlist, playerValue, windowOpen } from './transfers';
 import { academySeasonStart, intakeWeek, youthIntake } from './academy';
-import { anyClub, cupSeasonNotes, playCupTies, setupCups } from './cups';
+import { anyClub, cupSeasonNotes, finishContinental, migrateCups, playCupTies, setupCups, startContinental } from './cups';
 import { endLoan, loanWageBill, nonLeagueWeek, playingClubId, returnFinishedLoans, trackLoanMatch, trainingFor } from './loanOut';
 import {
   adjustRelation, aiManagerChanges, maybePoach, relationFactor, topUpFreeManagers,
@@ -634,6 +634,9 @@ export function endSeason(state: GameState): void {
   addNews(state, headline, `Prize money: ${formatMoney(state, prize)}. Board target was "${summary.objective}": ${met ? 'met' : oneBelow ? 'just missed, the board understands' : 'missed'}.`, promotedNow || champions ? 'good' : relegatedNow ? 'bad' : 'neutral');
   if (!champions) addNews(state, `${names[tier1Champion]} win the ${nation.tiers[0].name}`, 'The national champions are crowned.', 'neutral');
 
+  // The Continental Champions Cup follows the season, from the top tier's final table.
+  startContinental(state, rng, outcomes[0].tables[0]);
+
   club.finances.history.push({
     season: state.season,
     income: Object.values(club.finances.season).filter((v) => v > 0).reduce((a, b) => a + b, 0),
@@ -666,6 +669,13 @@ export function beginNextSeason(state: GameState): void {
   const rng = new Rng(state.rngState);
   const club = playerClub(state);
   const newId = () => state.nextId++;
+
+  // The continental cup is finished before the next season; its foreign squads are no longer needed.
+  finishContinental(state, rng);
+  if (state.continental) {
+    state.continental.foreignPlayers = {};
+    state.continental.foreignManagers = {};
+  }
 
   if (state.pendingGroups) {
     for (const g of state.groups) if (state.pendingGroups[g.id]) g.clubIds = state.pendingGroups[g.id];
@@ -940,6 +950,8 @@ export function migrate(state: GameState): GameState {
   // Saves from before rating progress was tracked start counting from now.
   for (const p of Object.values(state.players)) p.seasonStartRating ??= p.rating;
   // Saves from before the cups: start them now if enough of the season is left, otherwise next season.
+  migrateCups(state);
+  state.continental ??= null;
   if (state.cup === undefined) {
     if (state.phase === 'season') {
       const rng = new Rng(state.rngState);

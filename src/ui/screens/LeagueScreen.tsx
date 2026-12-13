@@ -3,7 +3,7 @@ import { clubNames, playerClub, playerGroup } from '../../game/engine';
 import { computeTable, tierRule, zoneFor, type Zone } from '../../game/league';
 import { Badge } from '../common';
 import { useIsDesktop } from '../useIsDesktop';
-import { anyClub, cupMatchesFor } from '../../game/cups';
+import { anyClub, continentalMatchesFor, cupMatchesFor } from '../../game/cups';
 import { ContinentalView, DomesticCupView } from './CupsView';
 import type { ScreenProps } from '../GameShell';
 
@@ -34,8 +34,12 @@ export function LeagueScreen({ g }: ScreenProps) {
   const fixtures = [
     ...own.fixtures
       .filter((f) => f.home === club.id || f.away === club.id)
-      .map((f) => ({ key: `l${f.id}`, week: f.week, home: f.home, away: f.away, played: f.played, homeGoals: f.homeGoals, awayGoals: f.awayGoals, tag: '', title: '', neutral: false })),
-    ...cupMatchesFor(g).map((m, i) => ({ key: `c${i}`, week: m.week, home: m.home, away: m.away, played: m.played, homeGoals: m.homeGoals, awayGoals: m.awayGoals, tag: m.short, title: m.label, neutral: m.neutral })),
+      .map((f) => ({ key: `l${f.id}`, week: f.week, home: f.home, away: f.away, played: f.played, homeGoals: f.homeGoals, awayGoals: f.awayGoals, tag: '', title: '', neutral: false, at: `W${f.week + 1}` })),
+    ...cupMatchesFor(g).map((m, i) => ({ key: `c${i}`, week: m.week, home: m.home, away: m.away, played: m.played, homeGoals: m.homeGoals, awayGoals: m.awayGoals, tag: m.short, title: m.label, neutral: m.neutral, at: `W${m.week + 1}` })),
+    // The continental cup follows the season: its matchdays come after the last league week.
+    ...(g.continental?.season === g.season ? continentalMatchesFor(g) : []).map((m, i) => ({
+      key: `cc${i}`, week: 1000 + m.week, home: m.home, away: m.away, played: m.played, homeGoals: m.homeGoals, awayGoals: m.awayGoals, tag: m.short, title: m.label, neutral: m.neutral, at: `M${m.week + 1}`,
+    })),
   ].sort((a, b) => a.week - b.week || (a.tag ? -1 : 1));
 
   if (comp !== 'league') {
@@ -147,7 +151,7 @@ export function LeagueScreen({ g }: ScreenProps) {
               const res = f.played ? (us! > them! ? 'W' : us! < them! ? 'L' : 'D') : '';
               return (
                 <div key={f.key} className={`fixture-row ${f.week === g.week && !f.played ? 'now' : ''} ${f.tag ? 'cup' : ''}`} title={f.title || undefined}>
-                  <span className="fx-week">W{f.week + 1}</span>
+                  <span className="fx-week">{f.at}</span>
                   <span className="fx-ha">{f.neutral ? 'N' : home ? 'H' : 'A'}</span>
                   {f.tag && <span className="fx-comp">{f.tag}</span>}
                   <Badge badge={opp.badge} kit={opp.kit} size={22} />

@@ -1,11 +1,11 @@
-import { CUPS, FINANCE, TIER_QUALITY } from './config';
+import { CUPS, FINANCE, SQUAD, TIER_QUALITY } from './config';
 import { addMoney, defaultTicketPrice, expectedAttendance, formatMoney } from './finance';
 import { computeTable, PRESEASON_WEEKS } from './league';
 import { applyMatchToPlayers, prepareSide, simulateMatch, type Side } from './match';
 import { leagueWeeks, NATIONS, NATION_IDS } from './nations';
 import { clubName, shortName, townName } from './names';
 import { createSquad } from './players';
-import type { Rng } from './rng';
+import { Rng } from './rng';
 import { physioFactor } from './staff';
 import { demandMultiplier, foodPerFanMultiplier, pitchHomeBonus, pitchInjuryFactor, ticketMultiplier } from './stadium';
 import { trackLoanMatch } from './loanOut';
@@ -13,22 +13,32 @@ import type {
   Club, ContinentalCup, Cup, CupRound, CupTie, Fixture, GameState, MatchResult, NationId, Player, TableRow,
 } from './types';
 import { BADGE_ICONS, BADGE_SHAPES, createManager, emptyFinances, KIT_COLOURS } from './worldgen';
-import { addNews, reportPlayerMatch, sideFor, updateClubAfterMatch } from './engine';
+import { addNews, reportPlayerMatch, sideFor, squadIndex, updateClubAfterMatch, type WeekReport } from './engine';
 
-// The domestic cup (every club in the nation's five tiers, one-off knockout
-// ties) and the Continental Champions Cup (the top clubs of the top tier plus
-// clubs from the other seven nations: groups of four, two-legged knockout
-// rounds and a one-off final). Cup ties are played midweek, before the
-// weekend's league matches. Winning the Continental Champions Cup wins the game.
+// Two cups, following the game design doc.
+//
+// The domestic cup: tier 5 clubs play round 1, and every later round adds the
+// next tier up (tier 4 in round 2, tier 3 in round 3 and so on) until there is
+// a winner. Every round is a random draw of one-off ties, played midweek
+// during the league season; an odd club out gets a bye. Prize money per round.
+//
+// The Continental Champions Cup: the top 2 of each of the 8 nations' top tiers
+// go straight into the groups, and places 3 to 6 play a two-legged qualifying
+// round for the other 16 places. Then 8 groups of 4, two-legged knockout
+// rounds and a one-off final. It is played after the league season ends and
+// finished before the next one starts. Only the player's nation is simulated
+// in full, so the other nations' clubs are generated for each edition.
+// Winning it wins the game.
 
 export const CONTINENTAL_NAME = 'Continental Champions Cup';
 const GROUP_LETTERS = 'ABCDEFGH';
-const KO_NAMES = ['Last 16', 'Quarter-finals', 'Semi-finals', 'Final'];
-const ORDINAL_ROUNDS = ['First', 'Second', 'Third', 'Fourth', 'Fifth', 'Sixth', 'Seventh', 'Eighth'];
+export const KO_NAMES = ['Qualifying round', 'Last 16', 'Quarter-finals', 'Semi-finals', 'Final'];
+const ORDINAL_ROUNDS = ['First', 'Second', 'Third', 'Fourth', 'Fifth', 'Sixth', 'Seventh', 'Eighth', 'Ninth', 'Tenth', 'Eleventh', 'Twelfth'];
 
-/** Where the continental rounds fall, as shares of the league season. */
-const GROUP_AT = [0.1, 0.16, 0.22, 0.28, 0.34, 0.4];
-const KO_AT = [[0.52, 0.56], [0.64, 0.68], [0.78, 0.82], [0.97]];
+/** Continental matchdays: qualifying (2 legs), groups (6), last 16, quarter-finals and semi-finals (2 legs each), final. */
+const KO_STEPS = [[0, 1], [8, 9], [10, 11], [12, 13], [14]];
+const GROUP_STEPS = [2, 3, 4, 5, 6, 7];
+export const CONTINENTAL_STEPS = 15;
 
 // ---------- lookups ----------
 
@@ -70,205 +80,16 @@ function lastLeagueWeek(state: GameState): number {
   return PRESEASON_WEEKS + leagueWeeks(state.nation) - 1;
 }
 
-/** Weeks at the given shares of [from, to], kept in order and off weeks already taken. */
-function spread(from: number, to: number, shares: number[], taken: Set<number>): number[] {
+/** Weeks at the given shares of [from, to], kept in order. */
+function spread(from: number, to: number, shares: number[]): number[] {
   const out: number[] = [];
   let prev = from - 1;
   for (const s of shares) {
-    let w = Math.max(prev + 1, Math.round(from + s * (to - from)));
-    while (taken.has(w) && w < to) w++;
-    w = Math.min(w, to);
-    taken.add(w);
+    const w = Math.min(to, Math.max(prev + 1, Math.round(from + s * (to - from))));
     out.push(w);
     prev = w;
   }
   return out;
-}
-
-function domesticRoundCount(entrants: number): { rounds: number; full: number } {
-  let full = 1;
-  while (full * 2 <= entrants) full *= 2;
-  return { rounds: Math.log2(full) + (entrants > full ? 1 : 0), full };
-}
-
-function domesticRoundNames(count: number): string[] {
-  return Array.from({ length: count }, (_, i) => {
-    const left = count - i;
-    if (left === 1) return 'Final';
-    if (left === 2) return 'Semi-finals';
-    if (left === 3) return 'Quarter-finals';
-    return `${ORDINAL_ROUNDS[i] ?? `Round ${i + 1}`} round`;
-  });
-}
-
-// ---------- setting up a season's cups ----------
-
-/**
- * Draw this season's cups. fromWeek is the first week a round may be played;
- * saves from before cups existed start them part-way through a season, when
- * enough weeks are left.
- */
-export function setupCups(state: GameState, rng: Rng, fromWeek = PRESEASON_WEEKS): void {
-  const to = lastLeagueWeek(state);
-  const entrants = state.groups
-    .flatMap((g) => g.clubIds.map((id) => ({ id, tier: g.tier, rep: state.clubs[id].reputation })))
-    .sort((a, b) => a.tier - b.tier || b.rep - a.rep || a.id - b.id)
-    .map((x) => x.id);
-  const { rounds } = domesticRoundCount(entrants.length);
-  const weeksLeft = to - fromWeek + 1;
-  const taken = new Set<number>();
-  state.continental = null;
-  state.cup = null;
-  if (weeksLeft >= GROUP_AT.length + 7 + rounds + 2) {
-    const groupWeeks = spread(fromWeek, to, GROUP_AT, taken);
-    const koSchedule = KO_AT.map((legs) => spread(fromWeek, to, legs, taken));
-    state.continental = createContinental(state, rng, groupWeeks, koSchedule);
-  }
-  if (weeksLeft >= rounds + 1) {
-    const shares = Array.from({ length: rounds }, (_, i) => 0.05 + (0.88 * i) / Math.max(1, rounds - 1));
-    // Weeks already used by the continental cup are skipped, so a club never plays two cup ties in one week.
-    const weeks = spread(fromWeek, to, shares, taken);
-    state.cup = createDomestic(state, rng, entrants, weeks.map((w) => [w]));
-  }
-}
-
-function createDomestic(state: GameState, rng: Rng, entrants: number[], schedule: number[][]): Cup {
-  const { full } = domesticRoundCount(entrants.length);
-  const cup: Cup = {
-    name: NATIONS[state.nation].cupName,
-    season: state.season,
-    schedule,
-    roundNames: domesticRoundNames(schedule.length),
-    rounds: [],
-    entrants,
-  };
-  // The best-ranked clubs skip the first round when the numbers are not a power of two.
-  const byes = entrants.length > full ? entrants.slice(0, 2 * full - entrants.length) : [];
-  drawDomesticRound(state, rng, cup, entrants.filter((id) => !byes.includes(id)), byes);
-  const pr = playerTieIn(cup.rounds[0], state.playerClubId);
-  if (pr) {
-    const opp = anyClub(state, pr.home === state.playerClubId ? pr.away : pr.home);
-    addNews(state, `${cup.name} draw`, `${cup.roundNames[0]}: ${pr.home === state.playerClubId ? `at home to ${opp.name}` : `away at ${opp.name}`} in week ${cup.rounds[0].weeks[0] + 1}.`, 'neutral');
-  } else if (byes.includes(state.playerClubId)) {
-    addNews(state, `${cup.name} draw`, `As one of the top-ranked clubs, you go straight into the ${cup.roundNames[1]}.`, 'neutral');
-  }
-  return cup;
-}
-
-/** One-off ties; the club from the lower tier plays at home. The final is at a neutral ground. */
-function drawDomesticRound(state: GameState, rng: Rng, cup: Cup, playing: number[], byes: number[]): void {
-  const index = cup.rounds.length;
-  const final = index === cup.roundNames.length - 1;
-  const pool = rng.shuffle([...playing]);
-  const ties: CupTie[] = [];
-  for (let i = 0; i + 1 < pool.length; i += 2) {
-    let home = pool[i];
-    let away = pool[i + 1];
-    if (!final && tierOf(state, away) > tierOf(state, home)) [home, away] = [away, home];
-    ties.push({ id: state.nextId++, home, away, legs: [], twoLegs: false, neutral: final || undefined });
-  }
-  cup.rounds.push({ name: cup.roundNames[index], weeks: cup.schedule[index], ties, byes });
-}
-
-function strengthOf(state: GameState, id: number, idx: Map<number, Player[]>): number {
-  const cc = state.continental;
-  const squad = cc?.foreignClubs[id] ? foreignSquad(cc, id) : (idx.get(id) ?? []);
-  const best = squad.map((p) => p.rating).sort((a, b) => b - a).slice(0, 11);
-  return best.reduce((a, b) => a + b, 0) / Math.max(1, best.length);
-}
-
-/** Top-tier clubs that qualify: last season's top finishers, or the biggest names in a brand-new world. */
-export function continentalQualifiers(state: GameState): number[] {
-  const top = state.groups.find((g) => g.tier === 1)!;
-  const placed = top.clubIds
-    .map((id) => ({ id, h: state.clubs[id].history.at(-1) }))
-    .filter((x) => x.h && x.h.season === state.season - 1 && x.h.tier === 1)
-    .sort((a, b) => a.h!.position - b.h!.position)
-    .map((x) => x.id);
-  const byRep = [...top.clubIds].sort((a, b) => state.clubs[b].reputation - state.clubs[a].reputation);
-  const out = placed.slice(0, CUPS.continentalPlaces);
-  for (const id of byRep) if (out.length < CUPS.continentalPlaces && !out.includes(id)) out.push(id);
-  return out;
-}
-
-function createContinental(state: GameState, rng: Rng, groupWeeks: number[], koSchedule: number[][]): ContinentalCup {
-  const cc: ContinentalCup = {
-    name: CONTINENTAL_NAME,
-    season: state.season,
-    groups: [],
-    groupWeeks,
-    koSchedule,
-    knockout: [],
-    foreignClubs: {},
-    foreignManagers: {},
-    foreignPlayers: {},
-    nationOf: {},
-  };
-  const home = continentalQualifiers(state);
-  for (const id of home) cc.nationOf[id] = state.nation;
-  for (const nation of NATION_IDS) {
-    if (nation === state.nation) continue;
-    for (let rank = 0; rank < CUPS.continentalPlaces; rank++) createForeignClub(state, rng, cc, nation, rank);
-  }
-  state.continental = cc;
-
-  // Four pots by strength; one club from each pot per group, never two from one nation.
-  const idx = new Map<number, Player[]>();
-  for (const id of home) idx.set(id, Object.values(state.players).filter((p) => p.clubId === id && !p.academy && !p.loan));
-  const all = Object.keys(cc.nationOf).map(Number).sort((a, b) => strengthOf(state, b, idx) - strengthOf(state, a, idx));
-  const groups: number[][] = drawGroups(rng, all, (id) => cc.nationOf[id]);
-  cc.groups = groups.map((ids, i) => ({
-    id: `CC-${GROUP_LETTERS[i]}`,
-    name: `Group ${GROUP_LETTERS[i]}`,
-    tier: 0,
-    clubIds: ids,
-    fixtures: groupFixtures(state, rng, ids, groupWeeks),
-  }));
-
-  if (home.includes(state.playerClubId)) {
-    const club = state.clubs[state.playerClubId];
-    addMoney(club, 'Prize money', CUPS.continental.entry);
-    const g = cc.groups.find((x) => x.clubIds.includes(club.id))!;
-    const rivals = g.clubIds.filter((id) => id !== club.id).map((id) => `${anyClub(state, id).name} (${countryName(cc.nationOf[id])})`);
-    addNews(state, `Into the ${CONTINENTAL_NAME}!`, `${club.name} are in ${g.name} with ${rivals.join(', ')}. Taking part earns ${formatMoney(state, CUPS.continental.entry)}.`, 'good');
-  }
-  return cc;
-}
-
-function drawGroups(rng: Rng, seeded: number[], nation: (id: number) => string): number[][] {
-  const groupCount = seeded.length / 4;
-  for (let attempt = 0; attempt < 200; attempt++) {
-    const groups: number[][] = Array.from({ length: groupCount }, () => []);
-    let ok = true;
-    for (let pot = 0; pot < 4 && ok; pot++) {
-      const clubs = rng.shuffle(seeded.slice(pot * groupCount, (pot + 1) * groupCount));
-      for (const id of clubs) {
-        const open = groups.filter((g) => g.length === pot && !g.some((x) => nation(x) === nation(id)));
-        if (!open.length) {
-          ok = false;
-          break;
-        }
-        rng.pick(open).push(id);
-      }
-    }
-    if (ok) return groups;
-  }
-  // Fallback: plain pots without the nation rule.
-  const groups: number[][] = Array.from({ length: groupCount }, () => []);
-  for (let pot = 0; pot < 4; pot++) rng.shuffle(seeded.slice(pot * groupCount, (pot + 1) * groupCount)).forEach((id, i) => groups[i].push(id));
-  return groups;
-}
-
-/** Double round robin for a group of four over six matchdays. */
-function groupFixtures(state: GameState, rng: Rng, ids: number[], weeks: number[]): Fixture[] {
-  const [a, b, c, d] = rng.shuffle([...ids]);
-  const rounds: [number, number][][] = [
-    [[a, b], [c, d]],
-    [[d, a], [b, c]],
-    [[a, c], [d, b]],
-  ];
-  const all = [...rounds, ...rounds.map((r) => r.map(([h, aw]) => [aw, h] as [number, number]))];
-  return all.flatMap((pairs, md) => pairs.map(([home, away]) => ({ id: state.nextId++, week: weeks[md], home, away, played: false })));
 }
 
 const COUNTRY: Record<string, string> = Object.fromEntries(NATION_IDS.map((n) => [n, NATIONS[n].name]));
@@ -276,44 +97,145 @@ export function countryName(code: string): string {
   return COUNTRY[code] ?? code;
 }
 
-function createForeignClub(state: GameState, rng: Rng, cc: ContinentalCup, nation: NationId, rank: number): number {
-  const id = state.nextId++;
-  const taken = new Set(Object.values(cc.foreignClubs).map((c) => c.town));
-  let town = townName(rng, nation);
-  for (let i = 0; i < 20 && taken.has(town); i++) town = townName(rng, nation);
-  const name = clubName(rng, nation, town);
-  const quality = TIER_QUALITY[1] + NATIONS[nation].strength + [4, 2, 0, -2][rank] + rng.normal() * 2;
-  const managerId = state.nextId++;
-  cc.foreignManagers[managerId] = createManager(rng, managerId, nation, quality + rng.normal() * 4);
-  const primary = rng.pick(KIT_COLOURS);
-  let secondary = rng.pick(KIT_COLOURS);
-  while (secondary === primary) secondary = rng.pick(KIT_COLOURS);
-  const fanbase = Math.round(rng.range(35_000, 80_000));
-  cc.foreignClubs[id] = {
-    id,
-    name,
-    shortName: shortName(name, town),
-    town,
-    kit: { primary, secondary },
-    badge: { shape: rng.pick(BADGE_SHAPES), icon: rng.pick(BADGE_ICONS) },
-    reputation: Math.round(Math.max(60, Math.min(98, 80 + (quality - TIER_QUALITY[1]) * 1.5))),
-    fanbase,
-    fanMood: 60,
-    stadiumCapacity: Math.round((fanbase * rng.range(0.9, 1.3)) / 500) * 500,
-    managerId,
-    isPlayer: false,
-    finances: emptyFinances(0, 50),
-    sponsorStrength: 5,
-    trainingGround: 8,
-    academy: 7,
-    history: [],
-  };
-  cc.nationOf[id] = nation;
-  for (const p of createSquad(rng, () => state.nextId++, id, nation, quality)) {
-    p.region = nation;
-    cc.foreignPlayers[p.id] = p;
+export function seasonLabel(season: number): string {
+  return `${season}/${String(season + 1).slice(2)}`;
+}
+
+// ---------- the domestic cup ----------
+
+function clubsOfTier(state: GameState, tier: number): number[] {
+  return state.groups.filter((g) => g.tier === tier).flatMap((g) => g.clubIds);
+}
+
+/** Clubs entering in each round: tier 5 in round 1, tier 4 in round 2, ... tier 1 in round 5. */
+function tierEntrants(state: GameState, roundIndex: number): number[] {
+  const tier = 5 - roundIndex;
+  return tier >= 1 ? clubsOfTier(state, tier) : [];
+}
+
+/** How many clubs are in each round. One club gets a bye when a round has an odd number. */
+function domesticRoundSizes(state: GameState): number[] {
+  const sizes: number[] = [];
+  let left = 0;
+  for (let i = 0; ; i++) {
+    const n = left + tierEntrants(state, i).length;
+    if (n <= 1 && i >= 4) break;
+    sizes.push(n);
+    left = Math.ceil(n / 2);
   }
-  return id;
+  return sizes;
+}
+
+function domesticRoundNames(sizes: number[]): string[] {
+  return sizes.map((n, i) => {
+    if (i < 5) return `${ORDINAL_ROUNDS[i]} round`;
+    if (n === 2) return 'Final';
+    if (n <= 4) return 'Semi-finals';
+    if (n <= 8) return 'Quarter-finals';
+    return `${ORDINAL_ROUNDS[i] ?? `Round ${i + 1}`} round`;
+  });
+}
+
+/**
+ * Draw this season's domestic cup. fromWeek is the first week a round may be
+ * played; saves from before the cups start one part-way through a season
+ * when enough weeks are left.
+ */
+export function setupCups(state: GameState, rng: Rng, fromWeek = PRESEASON_WEEKS): void {
+  const to = lastLeagueWeek(state);
+  const sizes = domesticRoundSizes(state);
+  state.cup = null;
+  if (to - fromWeek + 1 < sizes.length + 1) return;
+  const shares = sizes.map((_, i) => 0.04 + (0.89 * i) / Math.max(1, sizes.length - 1));
+  const weeks = spread(fromWeek, to, shares);
+  const cup: Cup = {
+    name: NATIONS[state.nation].cupName,
+    season: state.season,
+    schedule: weeks.map((w) => [w]),
+    roundNames: domesticRoundNames(sizes),
+    rounds: [],
+    entrants: [1, 2, 3, 4, 5].flatMap((t) => clubsOfTier(state, t)),
+    tiered: true,
+  };
+  state.cup = cup;
+  drawDomesticRound(state, rng, cup, tierEntrants(state, 0));
+  const enters = 5 - tierOf(state, state.playerClubId);
+  if (enters === 0) drawNews(state, cup);
+  else
+    addNews(
+      state,
+      `${cup.name} begins`,
+      `The cup starts with the ${NATIONS[state.nation].tiers[4].name} clubs. ${playerClubShort(state)} come in at the ${cup.roundNames[enters]}, in week ${cup.schedule[enters][0] + 1}.`,
+      'neutral',
+    );
+}
+
+function playerClubShort(state: GameState): string {
+  return state.clubs[state.playerClubId].shortName;
+}
+
+/** Random draw of one-off ties; the club from the lower tier plays at home, and the final is at a neutral ground. */
+function drawDomesticRound(state: GameState, rng: Rng, cup: Cup, playing: number[]): void {
+  const index = cup.rounds.length;
+  const final = playing.length === 2;
+  const pool = rng.shuffle([...playing]);
+  const byes = pool.length % 2 === 1 ? [pool.pop()!] : [];
+  const ties: CupTie[] = [];
+  for (let i = 0; i + 1 < pool.length; i += 2) {
+    let home = pool[i];
+    let away = pool[i + 1];
+    if (!final && tierOf(state, away) > tierOf(state, home)) [home, away] = [away, home];
+    ties.push({ id: state.nextId++, home, away, legs: [], twoLegs: false, neutral: final || undefined });
+  }
+  const weeks = cup.schedule[index] ?? [cup.schedule[cup.schedule.length - 1][0]];
+  cup.rounds.push({ name: cup.roundNames[index] ?? `Round ${index + 1}`, weeks, ties, byes });
+}
+
+function drawNews(state: GameState, cup: Cup): void {
+  const me = state.playerClubId;
+  const r = cup.rounds[cup.rounds.length - 1];
+  const t = playerTieIn(r, me);
+  if (t) {
+    const opp = anyClub(state, t.home === me ? t.away : t.home);
+    const where = t.neutral ? `against ${opp.name} at a neutral ground` : t.home === me ? `at home to ${opp.name}` : `away at ${opp.name}`;
+    addNews(state, `${cup.name} draw`, `${r.name}: ${where} in week ${r.weeks[0] + 1}.`, 'neutral');
+  } else if (r.byes.includes(me)) {
+    addNews(state, `${cup.name} draw`, `${playerClubShort(state)} are the club left over in the ${r.name} draw and go straight through to the next round.`, 'good');
+  }
+}
+
+function afterDomesticRound(state: GameState, rng: Rng, cup: Cup): void {
+  const index = cup.rounds.length - 1;
+  const round = cup.rounds[index];
+  const roundsAfter = cup.roundNames.length - 1 - index;
+  const me = state.playerClubId;
+  const club = state.clubs[me];
+  const mine = playerTieIn(round, me);
+  if (mine?.winner === me) {
+    const table = CUPS.domesticWinPrize;
+    const prize = Math.round((table[roundsAfter] ?? table[table.length - 1]) * NATIONS[state.nation].money);
+    addMoney(club, 'Prize money', prize);
+    if (roundsAfter > 0) addNews(state, `Through to the ${cup.roundNames[index + 1]}`, `${club.shortName} earn ${formatMoney(state, prize)} in ${cup.name} prize money.`, 'good');
+    else {
+      addNews(state, `${club.name} win the ${cup.name}!`, `The trophy is yours, along with ${formatMoney(state, prize)} in prize money. The town is celebrating.`, 'good');
+      state.trophies.push(`${cup.name} winners, ${seasonLabel(state.season)}`);
+      club.fanMood = Math.min(100, club.fanMood + 15);
+      club.fanbase = Math.round(club.fanbase * 1.05);
+      club.reputation = Math.min(100, club.reputation + 3);
+      state.boardTrust = Math.min(100, state.boardTrust + 10);
+    }
+  } else if (mine) {
+    club.fanMood = Math.max(5, club.fanMood - 2);
+  }
+  const winners = [...round.byes, ...round.ties.map((t) => t.winner!)];
+  const joining = cup.tiered ? tierEntrants(state, index + 1) : [];
+  if (winners.length + joining.length <= 1) {
+    cup.winner = winners[0];
+    if (cup.winner !== me && round.ties[0]) addNews(state, `${anyClub(state, cup.winner).name} win the ${cup.name}`, tieLine(state, round.ties[0]), 'neutral');
+    return;
+  }
+  drawDomesticRound(state, rng, cup, [...winners, ...joining]);
+  drawNews(state, cup);
 }
 
 // ---------- the player's cup matches ----------
@@ -325,7 +247,10 @@ export interface CupMatch {
   /** Short name for lists: "Cup" or "CCC". */
   short: string;
   round: string;
+  /** League week for the domestic cup, matchday (0-based) for the continental cup. */
   week: number;
+  /** "Week 12" or "Matchday 3". */
+  when: string;
   home: number;
   away: number;
   neutral: boolean;
@@ -340,7 +265,7 @@ function playerTieIn(round: CupRound | undefined, clubId: number): CupTie | unde
   return round?.ties.find((t) => t.home === clubId || t.away === clubId);
 }
 
-/** Every cup match of a club this season that has been drawn so far, in week order. */
+/** The domestic cup ties of a club this season drawn so far, in week order. */
 export function cupMatchesFor(state: GameState, clubId = state.playerClubId): CupMatch[] {
   const out: CupMatch[] = [];
   const cup = state.cup;
@@ -350,23 +275,28 @@ export function cupMatchesFor(state: GameState, clubId = state.playerClubId): Cu
       if (t) out.push(...tieMatches(state, t, r, 'cup', cup.name, 'Cup'));
     }
   }
+  return out.sort((a, b) => a.week - b.week);
+}
+
+/** A club's matches in the latest Continental Champions Cup, in matchday order. */
+export function continentalMatchesFor(state: GameState, clubId = state.playerClubId): CupMatch[] {
+  const out: CupMatch[] = [];
   const cc = state.continental;
-  if (cc) {
-    const g = cc.groups.find((x) => x.clubIds.includes(clubId));
-    if (g) {
-      g.fixtures.forEach((f) => {
-        if (f.home !== clubId && f.away !== clubId) return;
-        const md = cc.groupWeeks.indexOf(f.week) + 1;
-        out.push({
-          competition: 'continental', label: `${cc.name}, ${g.name}`, short: 'CCC', round: `${g.name}, matchday ${md}`,
-          week: f.week, home: f.home, away: f.away, neutral: false, played: f.played, homeGoals: f.homeGoals, awayGoals: f.awayGoals,
-        });
+  if (!cc) return out;
+  const g = cc.groups.find((x) => x.clubIds.includes(clubId));
+  if (g) {
+    for (const f of g.fixtures) {
+      if (f.home !== clubId && f.away !== clubId) continue;
+      const game = g.fixtures.filter((x) => x.week <= f.week && (x.home === clubId || x.away === clubId)).length;
+      out.push({
+        competition: 'continental', label: `${cc.name}, ${g.name}`, short: 'CCC', round: `${g.name}, game ${game} of 6`, week: f.week, when: `Matchday ${f.week + 1}`,
+        home: f.home, away: f.away, neutral: false, played: f.played, homeGoals: f.homeGoals, awayGoals: f.awayGoals,
       });
     }
-    for (const r of cc.knockout) {
-      const t = playerTieIn(r, clubId);
-      if (t) out.push(...tieMatches(state, t, r, 'continental', cc.name, 'CCC'));
-    }
+  }
+  for (const r of cc.knockout) {
+    const t = playerTieIn(r, clubId);
+    if (t) out.push(...tieMatches(state, t, r, 'continental', cc.name, 'CCC'));
   }
   return out.sort((a, b) => a.week - b.week);
 }
@@ -380,8 +310,8 @@ function tieMatches(state: GameState, t: CupTie, r: CupRound, competition: CupMa
     let note: string | undefined;
     if (played && leg === t.legs.length - 1 && t.winner !== undefined) note = tieNote(state, t);
     return {
-      competition, label: `${name}, ${round}`, short, round, week, home: h, away: a, neutral: !!t.neutral, played,
-      homeGoals: goals?.[0], awayGoals: goals?.[1], note,
+      competition, label: `${name}, ${round}`, short, round, week, when: competition === 'cup' ? `Week ${week + 1}` : `Matchday ${week + 1}`,
+      home: h, away: a, neutral: !!t.neutral, played, homeGoals: goals?.[0], awayGoals: goals?.[1], note,
     };
   });
 }
@@ -402,7 +332,7 @@ export function aggregate(t: CupTie): [number, number] {
   return t.legs.reduce<[number, number]>((s, l) => [s[0] + l[0], s[1] + l[1]], [0, 0]);
 }
 
-/** The player's cup match this week that has not been played yet. */
+/** The player's domestic cup tie this week that has not been played yet. */
 export function cupMatchThisWeek(state: GameState): CupMatch | undefined {
   if (state.phase !== 'season') return undefined;
   return cupMatchesFor(state).find((m) => m.week === state.week && !m.played);
@@ -411,6 +341,18 @@ export function cupMatchThisWeek(state: GameState): CupMatch | undefined {
 export function nextCupMatch(state: GameState): CupMatch | undefined {
   if (state.phase !== 'season') return undefined;
   return cupMatchesFor(state).find((m) => !m.played && m.week >= state.week);
+}
+
+/** The Continental Champions Cup after the season just ended, while the player's club is still in it. */
+export function continentalRunning(state: GameState): boolean {
+  const cc = state.continental;
+  return !!cc && state.phase === 'seasonEnd' && cc.season === state.season && cc.step < CONTINENTAL_STEPS && !!cc.nationOf[state.playerClubId];
+}
+
+/** The player's next continental match, played at the next Continue. */
+export function continentalMatchNow(state: GameState): CupMatch | undefined {
+  if (!continentalRunning(state)) return undefined;
+  return continentalMatchesFor(state).find((m) => m.week === state.continental!.step && !m.played);
 }
 
 /** One line on where the player's club stands in a cup. */
@@ -422,28 +364,34 @@ export function cupStatus(state: GameState, competition: 'cup' | 'continental'):
     if (cup.winner === id) return 'Winners!';
     const out = exitRound(cup.rounds, id);
     if (out) return exitText(state, out);
-    const last = cup.rounds[cup.rounds.length - 1];
     if (!cup.entrants.includes(id)) return 'Not taking part.';
-    if (last.byes.includes(id)) return `Straight into the ${cup.roundNames[cup.rounds.length]}.`;
+    const last = cup.rounds[cup.rounds.length - 1];
+    const inYet = cup.rounds.some((r) => r.byes.includes(id) || playerTieIn(r, id));
+    if (!inYet) {
+      const enters = cup.tiered ? Math.max(cup.rounds.length, 5 - tierOf(state, id)) : 0;
+      return `Comes in at the ${cup.roundNames[enters]}, week ${cup.schedule[enters][0] + 1}.`;
+    }
+    if (last.byes.includes(id)) return `Bye in the ${last.name}: straight into the ${cup.roundNames[cup.rounds.length] ?? 'next round'}.`;
     const t = playerTieIn(last, id);
     if (t && t.winner === undefined) return `Still in: ${last.name}, week ${last.weeks[t.legs.length] + 1}.`;
     return `Into the ${cup.roundNames[cup.rounds.length] ?? 'next round'}.`;
   }
   const cc = state.continental;
-  if (!cc) return 'Not running this season.';
-  if (!cc.nationOf[id]) return `Not qualified. Finish in the top ${CUPS.continentalPlaces} of the top tier to get in.`;
+  if (!cc) return 'The first edition is played after this season.';
+  if (!cc.nationOf[id]) return `Not qualified. Finish in the top ${CUPS.continentalQualifying} of the top tier to get in.`;
   if (cc.winner === id) return 'Champions of the continent!';
   const out = exitRound(cc.knockout, id);
   if (out) return exitText(state, out);
-  const g = cc.groups.find((x) => x.clubIds.includes(id))!;
-  const groupDone = g.fixtures.every((f) => f.played);
-  if (groupDone && !cc.knockout.some((r) => playerTieIn(r, id))) {
-    const pos = computeTable(g).findIndex((r) => r.clubId === id) + 1;
-    return pos > 2 ? `Out: finished ${pos === 3 ? 'third' : 'fourth'} in ${g.name}.` : `Through from ${g.name}.`;
+  const g = cc.groups.find((x) => x.clubIds.includes(id));
+  if (!g) {
+    const t = playerTieIn(cc.knockout[0], id);
+    return t ? `Qualifying round against ${anyClub(state, t.home === id ? t.away : t.home).name}.` : 'Straight into the group stage, after the qualifying round.';
   }
-  const last = cc.knockout[cc.knockout.length - 1];
-  if (last && playerTieIn(last, id)) return `Still in: ${last.name}.`;
+  const groupDone = g.fixtures.every((f) => f.played);
   const pos = computeTable(g).findIndex((r) => r.clubId === id) + 1;
+  if (groupDone && pos > 2) return `Out: finished ${pos === 3 ? 'third' : 'fourth'} in ${g.name}.`;
+  const last = cc.knockout[cc.knockout.length - 1];
+  if (groupDone && last && playerTieIn(last, id)) return `Still in: ${last.name}.`;
   return `${g.name}: ${['1st', '2nd', '3rd', '4th'][pos - 1]} so far.`;
 }
 
@@ -460,68 +408,31 @@ function exitRound(rounds: CupRound[], id: number): { round: CupRound; by: numbe
   return undefined;
 }
 
-// ---------- playing the ties ----------
+// ---------- playing ties ----------
 
 export interface CupWeek {
   playerMatch: MatchResult | null;
-  /** Results from the competition the player's club played in, or the domestic cup otherwise. */
+  /** Results from the same round, the player's tie first. */
   results: MatchResult[];
 }
 
 /**
- * Plays every cup match due this week. Safe to call more than once a week:
- * matches already played are skipped.
+ * Plays the domestic cup ties due this week. Safe to call more than once a
+ * week: ties already played are skipped.
  */
 export function playCupTies(state: GameState, rng: Rng, idx: Map<number, Player[]>): CupWeek {
   const week: CupWeek = { playerMatch: null, results: [] };
-  const domestic: MatchResult[] = [];
-  const continental: MatchResult[] = [];
   const played = new Set<number>();
-  const cc = state.continental;
-  if (cc) {
-    let any = false;
-    for (const g of cc.groups) {
-      for (const f of g.fixtures) {
-        if (f.played || f.week !== state.week) continue;
-        if (!any) refreshForeign(cc);
-        any = true;
-        const r = playMatch(state, rng, idx, f.home, f.away, f.id, 'CC-group', false, played);
-        f.played = true;
-        f.homeGoals = r.homeGoals;
-        f.awayGoals = r.awayGoals;
-        continental.push(r);
-        if (r.home === state.playerClubId || r.away === state.playerClubId) {
-          week.playerMatch = r;
-          const us = r.home === state.playerClubId ? r.homeGoals : r.awayGoals;
-          const them = r.home === state.playerClubId ? r.awayGoals : r.homeGoals;
-          reportCupMatch(state, r, `${cc.name}`, false);
-          if (us >= them) addMoney(state.clubs[state.playerClubId], 'Prize money', us > them ? CUPS.continental.groupWin : CUPS.continental.groupDraw);
-        }
-      }
-    }
-    if (any && cc.groups.every((g) => g.fixtures.every((f) => f.played)) && cc.knockout.length === 0) drawLast16(state, rng, cc);
-    const round = cc.knockout[cc.knockout.length - 1];
-    if (round) {
-      const res = playRound(state, rng, idx, round, cc.name, 'CC', played);
-      continental.push(...res.results);
-      if (res.playerMatch) week.playerMatch = res.playerMatch;
-      if (res.finished) afterContinentalRound(state, rng, cc);
-    }
-  }
   const cup = state.cup;
   if (cup && cup.winner === undefined) {
     const round = cup.rounds[cup.rounds.length - 1];
-    const res = playRound(state, rng, idx, round, cup.name, 'DC', played);
-    domestic.push(...res.results);
-    if (res.playerMatch) week.playerMatch = res.playerMatch;
-    if (res.finished) afterDomesticRound(state, rng, cup);
+    const res = playRound(state, rng, idx, round, cup.name, 'DC', state.week, played);
+    week.playerMatch = res.playerMatch;
+    if (res.finished && res.results.length) afterDomesticRound(state, rng, cup);
+    week.results = shortList(state, res.results, week.playerMatch);
   }
   // A few days between the midweek tie and the weekend.
   for (const id of played) for (const p of idx.get(id) ?? []) p.fitness = Math.min(100, p.fitness + CUPS.midweekRecovery);
-
-  const mineContinental = week.playerMatch && continental.includes(week.playerMatch);
-  const list = mineContinental || (!week.playerMatch && !domestic.length) ? continental : domestic;
-  week.results = shortList(state, list, week.playerMatch);
   return week;
 }
 
@@ -534,23 +445,13 @@ function shortList(state: GameState, results: MatchResult[], mine: MatchResult |
     .map((r) => (r === mine ? r : { ...r, events: r.events.filter((e) => e.type === 'goal'), minutes: undefined }));
 }
 
-/** Foreign clubs only play continental matches; they come to each one rested. */
-function refreshForeign(cc: ContinentalCup): void {
-  for (const p of Object.values(cc.foreignPlayers)) {
-    p.fitness = Math.min(100, p.fitness + 40);
-    p.injuryWeeks = Math.max(0, p.injuryWeeks - 2);
-    p.morale += (62 - p.morale) * 0.3;
-  }
-}
-
 function playRound(
-  state: GameState, rng: Rng, idx: Map<number, Player[]>, round: CupRound, name: string, tag: string, played: Set<number>,
+  state: GameState, rng: Rng, idx: Map<number, Player[]>, round: CupRound, name: string, tag: string, now: number, played: Set<number>,
 ): { results: MatchResult[]; playerMatch: MatchResult | null; finished: boolean } {
   const results: MatchResult[] = [];
   let playerMatch: MatchResult | null = null;
-  const leg = round.weeks.indexOf(state.week);
+  const leg = round.weeks.indexOf(now);
   if (leg < 0) return { results, playerMatch, finished: false };
-  if (tag === 'CC' && state.continental) refreshForeign(state.continental);
   for (const t of round.ties) {
     if (t.legs.length !== leg) continue;
     const [h, a] = leg === 0 ? [t.home, t.away] : [t.away, t.home];
@@ -559,8 +460,7 @@ function playRound(
     t.legs.push(leg === 0 ? [r.homeGoals, r.awayGoals] : [r.awayGoals, r.homeGoals]);
     if (t.legs.length === round.weeks.length) decideTie(rng, t);
     results.push(r);
-    const mine = r.home === state.playerClubId || r.away === state.playerClubId;
-    if (mine) {
+    if (r.home === state.playerClubId || r.away === state.playerClubId) {
       playerMatch = r;
       reportCupMatch(state, r, `${name} ${round.name}`, !!t.neutral, t);
     }
@@ -629,52 +529,9 @@ function playMatch(
 function reportCupMatch(state: GameState, r: MatchResult, label: string, neutral: boolean, tie?: CupTie): void {
   // Reuses the league match report, with the competition in front.
   reportPlayerMatch(state, r, label, neutral);
-  if (tie && tie.winner !== undefined && tie.legs.length > 1) {
+  if (tie && tie.winner !== undefined && (tie.legs.length > 1 || tie.pens)) {
     const note = tieNote(state, tie);
     if (note) addNews(state, note, `${label}.`, tie.winner === state.playerClubId ? 'good' : 'bad');
-  } else if (tie?.pens) {
-    addNews(state, tieNote(state, tie)!, `${label}.`, tie.winner === state.playerClubId ? 'good' : 'bad');
-  }
-}
-
-
-// ---------- after a round ----------
-
-function afterDomesticRound(state: GameState, rng: Rng, cup: Cup): void {
-  const index = cup.rounds.length - 1;
-  const round = cup.rounds[index];
-  const roundsAfter = cup.roundNames.length - 1 - index;
-  const me = state.playerClubId;
-  const club = state.clubs[me];
-  const mine = playerTieIn(round, me);
-  if (mine?.winner === me) {
-    const prize = Math.round((CUPS.domesticWinPrize[roundsAfter] ?? CUPS.domesticWinPrize[CUPS.domesticWinPrize.length - 1]) * NATIONS[state.nation].money);
-    addMoney(club, 'Prize money', prize);
-    if (roundsAfter > 0) addNews(state, `Through to the ${cup.roundNames[index + 1]}`, `${club.shortName} earn ${formatMoney(state, prize)} in ${cup.name} prize money.`, 'good');
-    else {
-      addNews(state, `${club.name} win the ${cup.name}!`, `The trophy is yours, along with ${formatMoney(state, prize)} in prize money. The town is celebrating.`, 'good');
-      state.trophies.push(`${cup.name} winners, ${seasonLabel(state.season)}`);
-      club.fanMood = Math.min(100, club.fanMood + 15);
-      club.fanbase = Math.round(club.fanbase * 1.05);
-      club.reputation = Math.min(100, club.reputation + 3);
-      state.boardTrust = Math.min(100, state.boardTrust + 10);
-    }
-  } else if (mine) {
-    club.fanMood = Math.max(5, club.fanMood - 2);
-  }
-  const winners = [...round.byes, ...round.ties.map((t) => t.winner!)];
-  if (winners.length === 1) {
-    cup.winner = winners[0];
-    if (winners[0] !== me) addNews(state, `${anyClub(state, winners[0]).name} win the ${cup.name}`, `${round.ties[0] ? tieLine(state, round.ties[0]) : ''}`, 'neutral');
-    return;
-  }
-  drawDomesticRound(state, rng, cup, winners, []);
-  const next = cup.rounds[cup.rounds.length - 1];
-  const t = playerTieIn(next, me);
-  if (t) {
-    const opp = anyClub(state, t.home === me ? t.away : t.home);
-    const where = t.neutral ? `against ${opp.name} at a neutral ground` : t.home === me ? `at home to ${opp.name}` : `away at ${opp.name}`;
-    addNews(state, `${cup.name} draw`, `${next.name}: ${where} in week ${next.weeks[0] + 1}.`, 'neutral');
   }
 }
 
@@ -685,47 +542,324 @@ function tieLine(state: GameState, t: CupTie): string {
   return `${h} ${hg}-${ag} ${a}${t.pens ? `, ${anyClub(state, t.winner!).shortName} win ${t.pens} on penalties` : ''}.`;
 }
 
+// ---------- the Continental Champions Cup ----------
+
+function strengthOf(state: GameState, id: number, idx: Map<number, Player[]>): number {
+  const cc = state.continental;
+  const squad = cc?.foreignClubs[id] ? foreignSquad(cc, id) : (idx.get(id) ?? []);
+  const best = squad.map((p) => p.rating).sort((a, b) => b - a).slice(0, 11);
+  return best.reduce((a, b) => a + b, 0) / Math.max(1, best.length);
+}
+
+/**
+ * Set up the Continental Champions Cup from the top tier's final table. Called
+ * at the end of the league season. Matchdays without the player's club are
+ * played straight away, so a club that is not in it sees the whole cup at once.
+ */
+export function startContinental(state: GameState, rng: Rng, table: TableRow[]): void {
+  const cc: ContinentalCup = {
+    name: CONTINENTAL_NAME,
+    season: state.season,
+    step: 0,
+    groups: [],
+    groupSteps: GROUP_STEPS,
+    koSteps: KO_STEPS,
+    knockout: [],
+    foreignClubs: {},
+    foreignManagers: {},
+    foreignPlayers: {},
+    nationOf: {},
+    finish: {},
+  };
+  state.continental = cc;
+  table.slice(0, CUPS.continentalQualifying).forEach((r, i) => {
+    cc.nationOf[r.clubId] = state.nation;
+    cc.finish[r.clubId] = i + 1;
+  });
+  for (const nation of NATION_IDS) {
+    if (nation === state.nation) continue;
+    for (let place = 1; place <= CUPS.continentalQualifying; place++) cc.finish[createForeignClub(state, rng, cc, nation, place)] = place;
+  }
+
+  // Qualifying round: 3rd and 4th are seeded against 5th and 6th, never two clubs from one nation. The seeded club hosts the second leg.
+  const ids = Object.keys(cc.finish).map(Number);
+  const seeded = ids.filter((id) => cc.finish[id] > CUPS.continentalDirect && cc.finish[id] <= 4);
+  const unseeded = ids.filter((id) => cc.finish[id] > 4);
+  const pairs = pairUp(rng, seeded, unseeded, (a, b) => cc.nationOf[a] !== cc.nationOf[b]);
+  cc.knockout.push({
+    name: KO_NAMES[0],
+    weeks: KO_STEPS[0],
+    ties: pairs.map(([s, u]) => ({ id: state.nextId++, home: u, away: s, legs: [], twoLegs: true })),
+    byes: [],
+  });
+
+  const me = state.playerClubId;
+  const club = state.clubs[me];
+  if (cc.nationOf[me]) {
+    const place = cc.finish[me];
+    if (place <= CUPS.continentalDirect) {
+      addNews(state, `Into the ${CONTINENTAL_NAME}!`, `Finishing ${ordinalWord(place)} puts ${club.name} straight into the group stage, which starts once the qualifying round is played.`, 'good');
+    } else {
+      addMoney(club, 'Prize money', CUPS.continental.qualifying);
+      const t = playerTieIn(cc.knockout[0], me)!;
+      const opp = anyClub(state, t.home === me ? t.away : t.home);
+      addNews(
+        state,
+        `${CONTINENTAL_NAME} qualifying`,
+        `Finishing ${ordinalWord(place)} earns a two-legged qualifying tie against ${opp.name} (${countryName(cc.nationOf[opp.id])}), worth ${formatMoney(state, CUPS.continental.qualifying)}. Win it to reach the group stage.`,
+        'good',
+      );
+    }
+  }
+  advanceContinental(state, rng);
+}
+
+function ordinalWord(n: number): string {
+  return ['first', 'second', 'third', 'fourth', 'fifth', 'sixth'][n - 1] ?? `${n}th`;
+}
+
+/** Pairs every club in a with one in b, keeping to the rule where the draw allows. */
+function pairUp(rng: Rng, a: number[], b: number[], ok: (x: number, y: number) => boolean): [number, number][] {
+  for (let attempt = 0; attempt < 300; attempt++) {
+    const pool = rng.shuffle([...b]);
+    const out: [number, number][] = [];
+    let good = true;
+    for (const x of rng.shuffle([...a])) {
+      const i = pool.findIndex((y) => ok(x, y));
+      if (i < 0) {
+        good = false;
+        break;
+      }
+      out.push([x, pool[i]]);
+      pool.splice(i, 1);
+    }
+    if (good) return out;
+  }
+  const pool = rng.shuffle([...b]);
+  return a.map((x, i) => [x, pool[i]]);
+}
+
+function createForeignClub(state: GameState, rng: Rng, cc: ContinentalCup, nation: NationId, place: number): number {
+  const id = state.nextId++;
+  const taken = new Set(Object.values(cc.foreignClubs).map((c) => c.town));
+  let town = townName(rng, nation);
+  for (let i = 0; i < 20 && taken.has(town); i++) town = townName(rng, nation);
+  const name = clubName(rng, nation, town);
+  const quality = TIER_QUALITY[1] + NATIONS[nation].strength + [4, 2, 0, -1, -2, -3][place - 1] + rng.normal() * 2;
+  const managerId = state.nextId++;
+  cc.foreignManagers[managerId] = createManager(rng, managerId, nation, quality + rng.normal() * 4);
+  const primary = rng.pick(KIT_COLOURS);
+  let secondary = rng.pick(KIT_COLOURS);
+  while (secondary === primary) secondary = rng.pick(KIT_COLOURS);
+  const fanbase = Math.round(rng.range(30_000, 80_000));
+  cc.foreignClubs[id] = {
+    id,
+    name,
+    shortName: shortName(name, town),
+    town,
+    kit: { primary, secondary },
+    badge: { shape: rng.pick(BADGE_SHAPES), icon: rng.pick(BADGE_ICONS) },
+    reputation: Math.round(Math.max(60, Math.min(98, 80 + (quality - TIER_QUALITY[1]) * 1.5))),
+    fanbase,
+    fanMood: 60,
+    stadiumCapacity: Math.round((fanbase * rng.range(0.9, 1.3)) / 500) * 500,
+    managerId,
+    isPlayer: false,
+    finances: emptyFinances(0, 50),
+    sponsorStrength: 5,
+    trainingGround: 8,
+    academy: 7,
+    history: [],
+  };
+  cc.nationOf[id] = nation;
+  // A lean squad of 18 (one fewer centre-back, full-back, holding midfielder and striker), which keeps the save small.
+  for (const p of createSquad(rng, () => state.nextId++, id, nation, quality).filter((_, i) => ![3, 7, 11, 21].includes(i))) {
+    p.region = nation;
+    cc.foreignPlayers[p.id] = p;
+  }
+  return id;
+}
+
+/** Drop the players and manager of a foreign club that is out; the club stays for the results. */
+function releaseForeign(cc: ContinentalCup, id: number): void {
+  const club = cc.foreignClubs[id];
+  if (!club) return;
+  for (const p of Object.values(cc.foreignPlayers)) if (p.clubId === id) delete cc.foreignPlayers[p.id];
+  delete cc.foreignManagers[club.managerId];
+}
+
+/** Clubs whose squads still matter. */
+function stillIn(cc: ContinentalCup): Set<number> {
+  if (cc.step >= CONTINENTAL_STEPS) return new Set();
+  const out = new Set<number>(Object.keys(cc.nationOf).map(Number));
+  for (const r of cc.knockout) for (const t of r.ties) if (t.winner !== undefined) out.delete(t.winner === t.home ? t.away : t.home);
+  if (cc.knockout.length > 1) for (const g of cc.groups) for (const row of computeTable(g).slice(2)) out.delete(row.clubId);
+  return out;
+}
+
+/** Between matchdays everyone recovers, as in a normal week. */
+function restBetweenMatchdays(state: GameState, cc: ContinentalCup, idx: Map<number, Player[]>): void {
+  for (const p of Object.values(cc.foreignPlayers)) {
+    p.fitness = Math.min(100, p.fitness + 40);
+    if (p.injuryWeeks > 0) p.injuryWeeks--;
+    p.morale += (62 - p.morale) * 0.3;
+  }
+  for (const id of Object.keys(cc.nationOf).map(Number)) {
+    if (!state.clubs[id]) continue;
+    for (const p of idx.get(id) ?? []) {
+      p.fitness = Math.min(100, p.fitness + SQUAD.fitnessRecovery);
+      if (p.injuryWeeks > 0) p.injuryWeeks--;
+    }
+  }
+}
+
+/** Play one continental matchday. */
+function playStep(state: GameState, rng: Rng, cc: ContinentalCup): CupWeek {
+  const idx = squadIndex(state);
+  if (cc.step > 0) restBetweenMatchdays(state, cc, idx);
+  const step = cc.step;
+  const results: MatchResult[] = [];
+  let playerMatch: MatchResult | null = null;
+  const played = new Set<number>();
+  const me = state.playerClubId;
+  for (const g of cc.groups) {
+    for (const f of g.fixtures) {
+      if (f.played || f.week !== step) continue;
+      const r = playMatch(state, rng, idx, f.home, f.away, f.id, 'CC-group', false, played);
+      f.played = true;
+      f.homeGoals = r.homeGoals;
+      f.awayGoals = r.awayGoals;
+      results.push(r);
+      if (r.home === me || r.away === me) {
+        playerMatch = r;
+        const us = r.home === me ? r.homeGoals : r.awayGoals;
+        const them = r.home === me ? r.awayGoals : r.homeGoals;
+        reportCupMatch(state, r, `${cc.name} ${g.name}`, false);
+        if (us >= them) addMoney(state.clubs[me], 'Prize money', us > them ? CUPS.continental.groupWin : CUPS.continental.groupDraw);
+      }
+    }
+  }
+  const round = cc.knockout[cc.knockout.length - 1];
+  if (round) {
+    const res = playRound(state, rng, idx, round, cc.name, 'CC', step, played);
+    results.push(...res.results);
+    if (res.playerMatch) playerMatch = res.playerMatch;
+    if (res.finished && res.results.length) afterContinentalRound(state, rng, cc);
+  }
+  if (step === GROUP_STEPS[GROUP_STEPS.length - 1]) drawLast16(state, rng, cc);
+  cc.step++;
+  const keep = stillIn(cc);
+  for (const id of Object.keys(cc.foreignClubs).map(Number)) if (!keep.has(id)) releaseForeign(cc, id);
+  return { playerMatch, results: shortList(state, results, playerMatch) };
+}
+
+/** Plays matchdays until the player's club has a match to play, or the cup is over. */
+function advanceContinental(state: GameState, rng: Rng): void {
+  const cc = state.continental;
+  while (cc && cc.step < CONTINENTAL_STEPS && !continentalMatchesFor(state).some((m) => m.week === cc.step && !m.played)) playStep(state, rng, cc);
+}
+
+/** Continue after the season: play the player's next continental match, then any matchdays without one. */
+export function playContinentalStep(state: GameState): WeekReport {
+  const rng = new Rng(state.rngState);
+  const cc = state.continental!;
+  const res = playStep(state, rng, cc);
+  advanceContinental(state, rng);
+  state.rngState = rng.state;
+  return { playerMatch: res.playerMatch, groupResults: res.results };
+}
+
+/** Finish any continental matches still to play, without the player's input. */
+export function finishContinental(state: GameState, rng: Rng): void {
+  const cc = state.continental;
+  while (cc && cc.step < CONTINENTAL_STEPS) playStep(state, rng, cc);
+}
+
+function afterQualifying(state: GameState, rng: Rng, cc: ContinentalCup): void {
+  const direct = Object.keys(cc.finish).map(Number).filter((id) => cc.finish[id] <= CUPS.continentalDirect);
+  const through = cc.knockout[0].ties.map((t) => t.winner!);
+  const me = state.playerClubId;
+  const mine = playerTieIn(cc.knockout[0], me);
+  if (mine && mine.winner !== me) addNews(state, `Out of the ${cc.name}`, `${state.clubs[me].shortName} fall in the qualifying round.`, 'bad');
+
+  // Four pots by strength; one club from each pot per group, never two from one nation.
+  const idx = squadIndex(state);
+  const all = [...direct, ...through].sort((a, b) => strengthOf(state, b, idx) - strengthOf(state, a, idx));
+  const groups = drawGroups(rng, all, (id) => cc.nationOf[id]);
+  cc.groups = groups.map((ids, i) => ({
+    id: `CC-${GROUP_LETTERS[i]}`,
+    name: `Group ${GROUP_LETTERS[i]}`,
+    tier: 0,
+    clubIds: ids,
+    fixtures: groupFixtures(state, rng, ids, GROUP_STEPS),
+  }));
+  const g = cc.groups.find((x) => x.clubIds.includes(me));
+  if (g) {
+    const club = state.clubs[me];
+    addMoney(club, 'Prize money', CUPS.continental.entry);
+    const rivals = g.clubIds.filter((id) => id !== me).map((id) => `${anyClub(state, id).name} (${countryName(cc.nationOf[id])})`);
+    addNews(state, `${cc.name} group stage`, `${club.name} are in ${g.name} with ${rivals.join(', ')}. Reaching the groups earns ${formatMoney(state, CUPS.continental.entry)}.`, 'good');
+  }
+}
+
+function drawGroups(rng: Rng, seeded: number[], nation: (id: number) => string): number[][] {
+  const groupCount = seeded.length / 4;
+  for (let attempt = 0; attempt < 300; attempt++) {
+    const groups: number[][] = Array.from({ length: groupCount }, () => []);
+    let ok = true;
+    for (let pot = 0; pot < 4 && ok; pot++) {
+      const clubs = rng.shuffle(seeded.slice(pot * groupCount, (pot + 1) * groupCount));
+      for (const id of clubs) {
+        const open = groups.filter((g) => g.length === pot && !g.some((x) => nation(x) === nation(id)));
+        if (!open.length) {
+          ok = false;
+          break;
+        }
+        rng.pick(open).push(id);
+      }
+    }
+    if (ok) return groups;
+  }
+  // Fallback: plain pots without the nation rule.
+  const groups: number[][] = Array.from({ length: groupCount }, () => []);
+  for (let pot = 0; pot < 4; pot++) rng.shuffle(seeded.slice(pot * groupCount, (pot + 1) * groupCount)).forEach((id, i) => groups[i].push(id));
+  return groups;
+}
+
+/** Double round robin for a group of four over six matchdays. */
+function groupFixtures(state: GameState, rng: Rng, ids: number[], steps: number[]): Fixture[] {
+  const [a, b, c, d] = rng.shuffle([...ids]);
+  const rounds: [number, number][][] = [
+    [[a, b], [c, d]],
+    [[d, a], [b, c]],
+    [[a, c], [d, b]],
+  ];
+  const all = [...rounds, ...rounds.map((r) => r.map(([h, aw]) => [aw, h] as [number, number]))];
+  return all.flatMap((pairs, md) => pairs.map(([home, away]) => ({ id: state.nextId++, week: steps[md], home, away, played: false })));
+}
+
 function drawLast16(state: GameState, rng: Rng, cc: ContinentalCup): void {
   const tables = cc.groups.map((g) => computeTable(g));
   const winners = tables.map((t) => t[0].clubId);
   const runners = tables.map((t) => t[1].clubId);
-  // Winners meet a runner-up from another group (and another nation where possible), and host the second leg.
-  let pairs: [number, number][] = [];
-  for (let attempt = 0; attempt < 200; attempt++) {
-    const pool = rng.shuffle([...runners]);
-    pairs = [];
-    let ok = true;
-    for (const w of winners) {
-      const gi = winners.indexOf(w);
-      const pick = pool.findIndex((r) => runners.indexOf(r) !== gi && (attempt > 100 || cc.nationOf[r] !== cc.nationOf[w]));
-      if (pick < 0) {
-        ok = false;
-        break;
-      }
-      pairs.push([pool[pick], w]);
-      pool.splice(pick, 1);
-    }
-    if (ok) break;
-  }
-  if (pairs.length !== winners.length) pairs = winners.map((w, i) => [runners[(i + 1) % runners.length], w]);
+  const group = (id: number) => cc.groups.findIndex((g) => g.clubIds.includes(id));
+  // Winners meet a runner-up from another group and another nation where possible, and host the second leg.
+  let pairs = pairUp(rng, winners, runners, (w, r) => group(w) !== group(r) && cc.nationOf[w] !== cc.nationOf[r]);
+  if (pairs.some(([w, r]) => group(w) === group(r))) pairs = pairUp(rng, winners, runners, (w, r) => group(w) !== group(r));
   cc.knockout.push({
-    name: KO_NAMES[0],
-    weeks: cc.koSchedule[0],
-    ties: pairs.map(([home, away]) => ({ id: state.nextId++, home, away, legs: [], twoLegs: true })),
+    name: KO_NAMES[1],
+    weeks: KO_STEPS[1],
+    ties: pairs.map(([w, r]) => ({ id: state.nextId++, home: r, away: w, legs: [], twoLegs: true })),
     byes: [],
   });
-  groupStageNews(state, cc, tables);
-}
-
-function groupStageNews(state: GameState, cc: ContinentalCup, tables: TableRow[][]): void {
   const me = state.playerClubId;
-  if (!cc.nationOf[me]) return;
-  const club = state.clubs[me];
   const gi = cc.groups.findIndex((g) => g.clubIds.includes(me));
+  if (gi < 0) return;
+  const club = state.clubs[me];
   const pos = tables[gi].findIndex((r) => r.clubId === me) + 1;
   if (pos <= 2) {
     addMoney(club, 'Prize money', CUPS.continental.reach[0]);
-    const t = playerTieIn(cc.knockout[0], me)!;
+    const t = playerTieIn(cc.knockout[1], me)!;
     const opp = anyClub(state, t.home === me ? t.away : t.home);
     addNews(state, `Into the ${cc.name} last 16!`, `${pos === 1 ? 'Group winners' : 'Through in second place'}, worth ${formatMoney(state, CUPS.continental.reach[0])}. Next: ${opp.name} (${countryName(cc.nationOf[opp.id])}) over two legs.`, 'good');
   } else {
@@ -735,13 +869,17 @@ function groupStageNews(state: GameState, cc: ContinentalCup, tables: TableRow[]
 
 function afterContinentalRound(state: GameState, rng: Rng, cc: ContinentalCup): void {
   const index = cc.knockout.length - 1;
+  if (index === 0) {
+    afterQualifying(state, rng, cc);
+    return;
+  }
   const round = cc.knockout[index];
   const me = state.playerClubId;
   const club = state.clubs[me];
   const mine = playerTieIn(round, me);
   const winners = round.ties.map((t) => t.winner!);
   if (mine?.winner === me && index < KO_NAMES.length - 1) {
-    const prize = CUPS.continental.reach[index + 1];
+    const prize = CUPS.continental.reach[index];
     addMoney(club, 'Prize money', prize);
     club.fanMood = Math.min(100, club.fanMood + 5);
     addNews(state, `${club.shortName} reach the ${cc.name} ${KO_NAMES[index + 1].toLowerCase()}`, `Worth ${formatMoney(state, prize)} in prize money.`, 'good');
@@ -749,10 +887,7 @@ function afterContinentalRound(state: GameState, rng: Rng, cc: ContinentalCup): 
   if (winners.length === 1) {
     cc.winner = winners[0];
     if (cc.winner === me) winContinental(state, cc);
-    else {
-      const from = countryName(cc.nationOf[cc.winner]);
-      addNews(state, `${anyClub(state, cc.winner).name} win the ${cc.name}`, `The ${from === NATIONS[state.nation].name ? '' : `${from} `}club are champions of the continent. ${tieLine(state, round.ties[0])}`, 'neutral');
-    }
+    else addNews(state, `${anyClub(state, cc.winner).name} win the ${cc.name}`, `The ${countryName(cc.nationOf[cc.winner])} club are champions of the continent. ${tieLine(state, round.ties[0])}`, 'neutral');
     return;
   }
   const pool = rng.shuffle([...winners]);
@@ -760,32 +895,28 @@ function afterContinentalRound(state: GameState, rng: Rng, cc: ContinentalCup): 
   const final = next === KO_NAMES.length - 1;
   const ties: CupTie[] = [];
   for (let i = 0; i + 1 < pool.length; i += 2) ties.push({ id: state.nextId++, home: pool[i], away: pool[i + 1], legs: [], twoLegs: !final, neutral: final || undefined });
-  cc.knockout.push({ name: KO_NAMES[next], weeks: cc.koSchedule[next], ties, byes: [] });
+  cc.knockout.push({ name: KO_NAMES[next], weeks: KO_STEPS[next], ties, byes: [] });
   const t = playerTieIn(cc.knockout[next], me);
   if (t) {
     const opp = anyClub(state, t.home === me ? t.away : t.home);
-    addNews(state, `${cc.name} draw`, `${KO_NAMES[next]}: ${opp.name} (${countryName(cc.nationOf[opp.id])})${final ? ` in the final, week ${cc.koSchedule[next][0] + 1}` : `, first leg ${t.home === me ? 'at home' : 'away'} in week ${cc.koSchedule[next][0] + 1}`}.`, 'neutral');
+    addNews(state, `${cc.name} draw`, `${KO_NAMES[next]}: ${opp.name} (${countryName(cc.nationOf[opp.id])})${final ? ' in the final, at a neutral ground' : `, first leg ${t.home === me ? 'at home' : 'away'}`}.`, 'neutral');
   }
 }
 
 function winContinental(state: GameState, cc: ContinentalCup): void {
   const club = state.clubs[state.playerClubId];
   addMoney(club, 'Prize money', CUPS.continental.champion);
-  state.trophies.push(`${cc.name} winners, ${seasonLabel(state.season)}`);
+  state.trophies.push(`${cc.name} winners, ${seasonLabel(cc.season)}`);
   club.fanMood = 100;
   club.fanbase = Math.round(club.fanbase * 1.15);
   club.reputation = Math.min(100, club.reputation + 8);
   state.boardTrust = 100;
-  const seasons = state.season - state.startSeason + 1;
-  if (!state.victory) state.victory = { season: state.season, seasons, seen: false };
+  const seasons = cc.season - state.startSeason + 1;
+  if (!state.victory) state.victory = { season: cc.season, seasons, seen: false };
   addNews(state, `${club.name} are champions of the continent!`, `${state.chairmanName}'s club win the ${cc.name}, ${seasons} season${seasons === 1 ? '' : 's'} after starting out. Winner's bonus: ${formatMoney(state, CUPS.continental.champion)}.`, 'good');
 }
 
-export function seasonLabel(season: number): string {
-  return `${season}/${String(season + 1).slice(2)}`;
-}
-
-/** Lines for the season-end summary. */
+/** Lines for the season-end screen. */
 export function cupSeasonNotes(state: GameState): string[] {
   const out: string[] = [];
   const me = state.playerClubId;
@@ -796,7 +927,7 @@ export function cupSeasonNotes(state: GameState): string[] {
     out.push(`${cup.name}: ${cupStatus(state, 'cup')}${winner}`);
   }
   const cc = state.continental;
-  if (cc) {
+  if (cc && cc.season === state.season) {
     if (cc.nationOf[me]) out.push(`${cc.name}: ${cupStatus(state, 'continental')}`);
     const lostFinal = exitRound(cc.knockout, me)?.round.name === 'Final';
     if (cc.winner !== undefined && cc.winner !== me && !lostFinal) out.push(`${anyClub(state, cc.winner).name} (${countryName(cc.nationOf[cc.winner])}) won the ${cc.name}.`);
@@ -807,4 +938,10 @@ export function cupSeasonNotes(state: GameState): string[] {
 /** Close the victory screen; the career carries on. */
 export function closeVictory(state: GameState): void {
   if (state.victory) state.victory.seen = true;
+}
+
+/** The first cups ran the continental cup during the season; a save caught with one of those drops it. */
+export function migrateCups(state: GameState): void {
+  const cc = state.continental as ContinentalCup | null | undefined;
+  if (cc && cc.step === undefined) state.continental = null;
 }
