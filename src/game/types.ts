@@ -383,6 +383,46 @@ export interface CareerSummary {
   bestSignings: string[];
 }
 
+/** One answer to a club event, shown as a button. */
+export interface EventChoice {
+  label: string;
+  /** What the answer will do, in a few words. */
+  hint: string;
+  /** Money it costs up front, if any. */
+  cost?: number;
+}
+
+/** A club event waiting for the chairman's answer. */
+export interface PendingEvent {
+  id: number;
+  key: string;
+  title: string;
+  body: string;
+  choices: EventChoice[];
+  /** Ids and amounts the event was built around, e.g. the player it is about. */
+  data: Record<string, number | string>;
+  season: number;
+  week: number;
+}
+
+/** A short-lived boost or dip left behind by an event. */
+export interface ClubEffect {
+  kind: 'demand' | 'merch';
+  /** Multiplier while it lasts, e.g. 1.2 for 20% more. */
+  mult: number;
+  weeksLeft: number;
+  label: string;
+}
+
+export interface ClubEvents {
+  pending: PendingEvent | null;
+  /** Event key -> event week (see eventWeek) when it last happened. */
+  lastSeen: Record<string, number>;
+  /** Event week of the last choice event, to space them out. */
+  lastChoiceAt: number;
+  effects: ClubEffect[];
+}
+
 export interface GameState {
   version: number;
   slot: number;
@@ -439,6 +479,8 @@ export interface GameState {
   career: CareerSummary | null;
   trophies: string[];
   startSeason: number;
+  /** Random club events. Missing in saves from before events existed. */
+  events?: ClubEvents;
 }
 
 export type ObjectiveLevel = 0 | 1 | 2 | 3 | 4; // avoid relegation .. promotion

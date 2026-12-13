@@ -120,6 +120,7 @@ export function GameShell({
             <span className="tab-icon">{t.icon}</span>
             <span className="tab-label">{t.label}</span>
             {t.id === 'transfers' && g.incomingBids.length > 0 && <span className="badge-dot">{g.incomingBids.length}</span>}
+            {t.id === 'home' && tab !== 'home' && g.events?.pending && <span className="badge-dot">!</span>}
           </button>
         ))}
       </nav>
