@@ -17,6 +17,7 @@ import { Sheet } from '../common';
 import { windowStatus } from '../../game/transfers';
 import type { GameState } from '../../game/types';
 import { PRESEASON_WEEKS } from '../../game/league';
+import { ActiveEffects, EventCard } from './EventCard';
 
 export function HomeScreen({ g, update, goTo }: ScreenProps & { goTo: (t: Tab) => void }) {
   const [flow, setFlow] = useState<Fixture | null>(null);
@@ -106,7 +107,9 @@ export function HomeScreen({ g, update, goTo }: ScreenProps & { goTo: (t: Tab) =
           </Card>
         )}
 
-        {g.phase === 'season' && !g.resignRequest && (
+        {!g.resignRequest && <EventCard g={g} update={update} />}
+
+        {g.phase === 'season' && !g.resignRequest && !g.events?.pending && (
           <button className="btn primary big continue" onClick={onContinue}>
             {cupNow ? 'Continue to cup match ▸' : thisWeek ? 'Continue to match ▸' : preseason ? 'Continue pre-season ▸' : 'Continue to next week ▸'}
           </button>
@@ -180,6 +183,7 @@ export function HomeScreen({ g, update, goTo }: ScreenProps & { goTo: (t: Tab) =
           <Bar value={club.fanMood} />
         </div>
         <div className="muted small">{mood}</div>
+        <ActiveEffects g={g} />
       </Card>
 
       </div>

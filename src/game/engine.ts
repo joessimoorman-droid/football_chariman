@@ -22,6 +22,7 @@ import {
   adjustRelation, aiManagerChanges, maybePoach, relationFactor, topUpFreeManagers,
 } from './managers';
 import { refreshSponsorOffers, repayLoans, sponsorIncome, sponsorNewSeason, sponsorSeasonEnd } from './money';
+import { effectMultiplier, eventsOf, eventsWeek } from './events';
 import {
   allStandsClosed, demandMultiplier, foodPerFanMultiplier, pitchHomeBonus, pitchInjuryFactor, shopMultiplier, stadiumFor,
   stadiumCapacity, stadiumUpkeepFor, tickProjects, ticketMultiplier, vipIncomePerMatch,
@@ -215,7 +216,7 @@ export function playWeek(state: GameState): WeekReport {
       const awaySquad = idx.get(f.away) ?? [];
       const price = homeClub.isPlayer ? homeClub.finances.ticketPrice : defaultTicketPrice(g.tier);
       const groundClosed = homeClub.isPlayer && allStandsClosed(state.stadium);
-      let attendance = expectedAttendance(homeClub, g.tier, awayClub.reputation, price, formOf(f.home), homeClub.isPlayer ? demandMultiplier(state.stadium) : 1);
+      let attendance = expectedAttendance(homeClub, g.tier, awayClub.reputation, price, formOf(f.home), homeClub.isPlayer ? demandMultiplier(state.stadium) * effectMultiplier(state, 'demand') : 1);
       if (groundClosed) attendance = Math.round(expectedAttendance(awayClub, g.tier, homeClub.reputation, defaultTicketPrice(g.tier), 0.5));
       const result = simulateMatch(rng, state.players, sideFor(state, f.home, homeSquad), sideFor(state, f.away, awaySquad), {
         fixtureId: f.id,
@@ -284,6 +285,7 @@ export function playWeek(state: GameState): WeekReport {
     addNews(state, 'Youth intake arrives', `${kids.length} youngsters join the academy: ${kids.map((p) => `${fullName(p)} (${p.positions[0]}, ${p.age})`).join(', ')}. See them under Squad → Academy.`, 'good');
   }
   checkResignation(state);
+  eventsWeek(state, rng);
 
   if (playerMatch) reportPlayerMatch(state, playerMatch);
 
@@ -328,7 +330,7 @@ function weeklyFinances(state: GameState, club: Club, tier: number): void {
   addMoney(club, 'TV money', tvPerWeek(tier, state.nation));
   const sponsors = sponsorIncome(state);
   if (sponsors) addMoney(club, 'Sponsors', sponsors);
-  addMoney(club, 'Merchandise', Math.round(club.fanbase * FINANCE.merchPerFanPerWeek * (0.5 + club.fanMood / 100) * shopMultiplier(state.stadium)));
+  addMoney(club, 'Merchandise', Math.round(club.fanbase * FINANCE.merchPerFanPerWeek * (0.5 + club.fanMood / 100) * shopMultiplier(state.stadium) * effectMultiplier(state, 'merch')));
   if (club.finances.balance < 0) {
     addMoney(club, 'Interest', -Math.round(-club.finances.balance * FINANCE.overdraftWeeklyRate));
     if (state.week % 4 === 0) {
@@ -949,6 +951,8 @@ export function migrate(state: GameState): GameState {
     }
   }
   state.victory ??= null;
+  // Saves from before club events start with none.
+  eventsOf(state);
   return state;
 }
 

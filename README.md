@@ -42,6 +42,7 @@ npm run build    # production build in dist/
 - Bank loans (up to two, limit based on reputation and the ground, rate based on board trust) with early payoff. Overdraft steps: interest, then a transfer embargo after 8 weeks, then a forced sale of your most valuable player every 16 weeks.
 - Manager market: free managers and managers at other clubs (with a buyout fee); pay off your current manager's contract to replace them. Your relationship with the manager rises and falls with the wishlist and the board target; an unhappy manager gets less from the team and may walk out, and ambitious ones get poached by bigger clubs. Other clubs sack managers who are struggling.
 - Board: if board trust and fan mood both hit rock bottom, the board asks you to resign. Refuse and fight on, or step down and see your career summary.
+- Random club events: about one decision every five to eight weeks (an investor wants in, a player is caught in a nightclub, the manager slams the board on TV, a sponsor scandal, storm damage, fans protesting ticket prices and more), plus news that just happens (tax refunds, a viral training goal, flu in the dressing room). Every decision has a safe answer; some answers are gambles. Some leave a boost to ticket demand or shirt sales for a few weeks. All the events and their numbers live in [`src/game/events.ts`](src/game/events.ts).
 - Youth academy: a yearly intake late in the season, sized and shaped by the academy level and the Head of Youth. Academy players don't count toward the squad; promote them or they leave at 19.
 
 - Domestic cup: every club in all five tiers, one-off ties played midweek, the lower-tier club at home, penalties after a draw and a neutral-ground final. Prize money grows round by round, and home ties bring a full gate.
@@ -51,7 +52,3 @@ npm run build    # production build in dist/
 ## Tuning
 
 All balance numbers live in [`src/game/config.ts`](src/game/config.ts). Match strength uses the design doc's weighting: team rating 50%, chemistry 20%, manager 15%, morale and home advantage 15%, plus luck.
-
-## Coming next
-
-Random events.
