@@ -660,6 +660,7 @@ export function beginNextSeason(state: GameState): void {
     if (p.clubId === club.id) {
       leaving.push(fullName(p));
       p.clubId = 0;
+      p.listed = false;
       p.freeSince = state.season;
       p.sellOnPct = undefined;
       p.releaseClause = undefined;

@@ -8,8 +8,8 @@ import {
 } from '../../game/scouting';
 import { staffOf } from '../../game/staff';
 import {
-  acceptBid, askingPrice, counterBid, freeAgents, managerWishlist, refusesToTalk, rejectBid, transferListed, underEmbargo, wageDemand, windowOpen,
-  windowText,
+  acceptBid, askingPrice, counterBid, freeAgents, LISTED_PRICE, managerWishlist, ownListed, playerValue, refusesToTalk, rejectBid, setListed, transferListed,
+  underEmbargo, wageDemand, windowOpen, windowText,
 } from '../../game/transfers';
 import type { GameState, Player, Position, ScoutFilters } from '../../game/types';
 import { Avatar, Card, Sheet, Stars } from '../common';
@@ -31,7 +31,7 @@ export function TransfersScreen({ g, update }: ScreenProps) {
       <div className="segmented">
         {(['market', 'scouts', 'offers', 'history'] as View[]).map((v) => (
           <button key={v} className={view === v ? 'on' : ''} onClick={() => setView(v)}>
-            {v === 'market' ? 'Market' : v === 'scouts' ? 'Scouts' : v === 'offers' ? `Bids${g.incomingBids.length ? ` (${g.incomingBids.length})` : ''}` : 'History'}
+            {v === 'market' ? 'Market' : v === 'scouts' ? 'Scouts' : v === 'offers' ? `Selling${g.incomingBids.length ? ` (${g.incomingBids.length})` : ''}` : 'History'}
           </button>
         ))}
       </div>
@@ -417,9 +417,15 @@ function Offers({ g, update }: ScreenProps) {
   return (
     <>
       {msg && <div className="talk-msg">{msg}</div>}
-      {g.incomingBids.length === 0 && <div className="notice">No bids for your players right now. Clubs bid while the window is open, mostly for players who stand out at your level.</div>}
+      <OwnList g={g} update={update} />
+      <h2 className="section-title">Bids</h2>
+      {g.incomingBids.length === 0 && (
+        <div className="notice">
+          No bids for your players right now. Clubs bid while the window is open, mostly for listed players and those who stand out at your level.
+        </div>
+      )}
       <div className="desk-grid">
-        {g.incomingBids.map((bid) => {
+        {[...g.incomingBids].sort((a, b) => a.playerId - b.playerId || b.fee - a.fee).map((bid) => {
           const p = g.players[bid.playerId];
           if (!p) return null;
           const counter = Math.round((bid.fee * 1.12) / 1000) * 1000;
@@ -430,9 +436,13 @@ function Offers({ g, update }: ScreenProps) {
                 <div className="staff-main">
                   <div className="staff-name">
                     {p.firstName} {p.lastName}
+                    {p.listed && <span className="tag listed">Listed</span>}
                   </div>
                   <div className="staff-sub">
                     {bid.fromName} offer <b>{formatMoney(g, bid.fee)}</b> · until week {bid.expiresWeek}
+                  </div>
+                  <div className="staff-sub">
+                    Value {formatMoney(g, playerValue(p))} · {p.positions[0]}, {p.age}, rated {Math.round(p.rating)}
                   </div>
                 </div>
               </div>
@@ -473,6 +483,50 @@ function Offers({ g, update }: ScreenProps) {
           );
         })}
       </div>
+    </>
+  );
+}
+
+/** Your players on the transfer list, with a way to take them off. */
+function OwnList({ g, update }: ScreenProps) {
+  const listed = ownListed(g).sort((a, b) => b.rating - a.rating);
+  return (
+    <>
+      <h2 className="section-title">Your transfer list</h2>
+      {listed.length === 0 ? (
+        <div className="notice">
+          None of your players are listed. Open a player in Squad and tap <b>List for sale</b> to put him up for sale. Listed players draw more bids, at around{' '}
+          {Math.round(LISTED_PRICE * 100)}% of their value.
+        </div>
+      ) : (
+        <Card>
+          {listed.map((p) => {
+            const bids = g.incomingBids.filter((b) => b.playerId === p.id).length;
+            return (
+              <div key={p.id} className="staff-row">
+                <Avatar text={initials(p)} kit={playerClub(g).kit} size={36} />
+                <div className="staff-main">
+                  <div className="staff-name">
+                    {p.firstName} {p.lastName}
+                  </div>
+                  <div className="staff-sub">
+                    {p.positions[0]}, {p.age} · asking ~{formatMoney(g, Math.round(playerValue(p) * LISTED_PRICE))} · {bids ? `${bids} bid${bids > 1 ? 's' : ''}` : 'no bids yet'}
+                  </div>
+                </div>
+                <button
+                  className="btn small"
+                  onClick={() => {
+                    setListed(g, p.id, false);
+                    update();
+                  }}
+                >
+                  Unlist
+                </button>
+              </div>
+            );
+          })}
+        </Card>
+      )}
     </>
   );
 }

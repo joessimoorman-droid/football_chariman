@@ -10,7 +10,7 @@ import { NATIONS } from '../../game/nations';
 import { Avatar, Bar, Card, RatingPill, Sheet } from '../common';
 import { Flag } from '../Flag';
 import { band, potentialText } from '../../game/scouting';
-import { playerValue, releaseCost, releasePlayer } from '../../game/transfers';
+import { LISTED_PRICE, playerValue, releaseCost, releasePlayer, setListed, windowOpen } from '../../game/transfers';
 import { formatMoney } from '../../game/engine';
 import { Negotiation } from '../transfers/Negotiation';
 import type { ScreenProps } from '../GameShell';
@@ -134,6 +134,7 @@ function PlayerRow({ g, p, onClick, right, extra }: { g: GameState; p: Player; o
           {p.firstName} {p.lastName}
           {p.injuryWeeks > 0 && <span className="tag bad">✚ {p.injuryWeeks}w</span>}
           {p.banMatches > 0 && <span className="tag bad">Banned</span>}
+          {p.listed && <span className="tag listed">Listed</span>}
         </div>
         <div className="pr-sub">
           {p.positions.join(' · ')} · {p.age}
@@ -366,7 +367,13 @@ function PlayerSheet({ g, p, squad, update, onClose }: { g: ScreenProps['g']; p:
       <div className="muted small">Potential (Head of Youth's estimate): {potentialText(band(g, p))}</div>
       {bid && (
         <div className="notice">
-          <b>{bid.fromName}</b> have bid {formatMoney(g, bid.fee)} for {p.lastName}. Answer it under Transfers.
+          <b>{bid.fromName}</b> have bid {formatMoney(g, bid.fee)} for {p.lastName}. Answer it under Transfers → Selling.
+        </div>
+      )}
+      {p.listed && (
+        <div className="notice">
+          {p.lastName} is on the transfer list. Clubs bid around {formatMoney(g, Math.round(playerValue(p) * LISTED_PRICE))}
+          {windowOpen(g) ? '.' : ' once the window opens.'}
         </div>
       )}
 
@@ -439,10 +446,22 @@ function PlayerSheet({ g, p, squad, update, onClose }: { g: ScreenProps['g']; p:
         <button className="btn" onClick={() => setRenewing(true)}>
           New contract
         </button>
+        <button
+          className="btn"
+          onClick={() => {
+            setListed(g, p.id, !p.listed);
+            update();
+          }}
+        >
+          {p.listed ? 'Take off list' : 'List for sale'}
+        </button>
         <button className="btn ghost" onClick={() => setReleasing(true)}>
           Release
         </button>
       </div>
+      {!p.listed && (
+        <div className="muted small">Listing tells other clubs he's for sale: more bids come in, but nearer {Math.round(LISTED_PRICE * 100)}% of his value. Most players are a little hurt to be listed.</div>
+      )}
       {releasing && (
         <div className="notice bad">
           Releasing {p.lastName} costs {formatMoney(g, releaseCost(p))} (half the wages left on the contract).
