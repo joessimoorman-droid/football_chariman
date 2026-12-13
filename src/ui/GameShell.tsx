@@ -7,12 +7,14 @@ import { FinancesScreen } from './screens/FinancesScreen';
 import { HomeScreen } from './screens/HomeScreen';
 import { LeagueScreen } from './screens/LeagueScreen';
 import { SquadScreen } from './screens/SquadScreen';
+import { TransfersScreen } from './screens/TransfersScreen';
 
-export type Tab = 'home' | 'squad' | 'league' | 'club' | 'finances';
+export type Tab = 'home' | 'squad' | 'transfers' | 'league' | 'club' | 'finances';
 
 const TABS: { id: Tab; label: string; icon: string }[] = [
   { id: 'home', label: 'Home', icon: '⌂' },
   { id: 'squad', label: 'Squad', icon: '👥' },
+  { id: 'transfers', label: 'Transfers', icon: '🔁' },
   { id: 'league', label: 'League', icon: '🏆' },
   { id: 'club', label: 'Club', icon: '🏟' },
   { id: 'finances', label: 'Finances', icon: '💰' },
@@ -55,16 +57,18 @@ export function GameShell({ g, update, onExit }: ScreenProps & { onExit: () => v
       <main className="content">
         {tab === 'home' && <HomeScreen g={g} update={update} goTo={setTab} />}
         {tab === 'squad' && <SquadScreen g={g} update={update} />}
+        {tab === 'transfers' && <TransfersScreen g={g} update={update} />}
         {tab === 'league' && <LeagueScreen g={g} update={update} />}
         {tab === 'club' && <ClubScreen g={g} update={update} />}
         {tab === 'finances' && <FinancesScreen g={g} update={update} />}
       </main>
 
-      <nav className="tabbar">
+      <nav className="tabbar six">
         {TABS.map((t) => (
           <button key={t.id} className={tab === t.id ? 'on' : ''} onClick={() => setTab(t.id)}>
             <span className="tab-icon">{t.icon}</span>
             <span className="tab-label">{t.label}</span>
+            {t.id === 'transfers' && g.incomingBids.length > 0 && <span className="badge-dot">{g.incomingBids.length}</span>}
           </button>
         ))}
       </nav>

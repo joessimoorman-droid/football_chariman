@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { playerGroup, startSeason } from './game/engine';
+import { migrate, playerGroup, startSeason } from './game/engine';
 import { loadGame, saveGame } from './game/save';
 import type { GameState } from './game/types';
 import { createWorld, type NewGameOptions } from './game/worldgen';
@@ -49,7 +49,7 @@ export default function App() {
       setScreen({ name: 'title' });
       return;
     }
-    game.current = g;
+    game.current = migrate(g);
     setScreen({ name: 'game' });
   };
 

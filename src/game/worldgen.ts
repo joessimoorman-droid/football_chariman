@@ -5,6 +5,8 @@ import { personName, shortName, uniqueClubName } from './names';
 import { createSquad } from './players';
 import { FORMATION_IDS } from './positions';
 import { Rng } from './rng';
+import { assignScout, topUpPools } from './scouting';
+import { createStaff, refreshStaffMarket } from './staff';
 import type {
   Badge, Club, Difficulty, GameState, Kit, LeagueGroup, Manager, ManagerStyle, NationId, Personality, Player, SetupSliders,
 } from './types';
@@ -191,7 +193,7 @@ export function createWorld(opts: NewGameOptions): GameState {
 
   const playerClub = Object.values(clubs).find((c) => c.isPlayer)!;
 
-  return {
+  const state: GameState = {
     version: 1,
     slot: opts.slot,
     savedAt: Date.now(),
@@ -216,5 +218,24 @@ export function createWorld(opts: NewGameOptions): GameState {
     lastSeasonSummary: null,
     settings: { currency: nation.defaultCurrency, wagePeriod: 'week' },
     nextId,
+    staff: [],
+    staffMarket: [],
+    scouting: { assignments: [], known: {}, shortlist: [] },
+    incomingBids: [],
+    transferLog: [],
+    overdraftWeeks: 0,
   };
+  initTransferSystems(state, rng);
+  state.rngState = rng.state;
+  return state;
+}
+
+/** Starting staff (a scout watching home and a physio), the staff market and foreign player pools. */
+export function initTransferSystems(state: GameState, rng: Rng): void {
+  const scout = createStaff(rng, state.nextId++, 'Scout', rng.int(1, 2), state.nation);
+  const physio = createStaff(rng, state.nextId++, 'Physio', 1, state.nation);
+  state.staff = [scout, physio];
+  assignScout(state, scout.id, state.nation, {});
+  refreshStaffMarket(state, rng);
+  topUpPools(state, rng);
 }

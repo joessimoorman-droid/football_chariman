@@ -4,6 +4,7 @@ import { defaultTicketPrice, expectedAttendance, seasonTicketHolders } from '../
 import type { Currency, WagePeriod } from '../../game/types';
 import { Bar, Card, Stat } from '../common';
 import type { ScreenProps } from '../GameShell';
+import { StaffCard } from './StaffCard';
 
 export function ClubScreen({ g, update }: ScreenProps) {
   const club = playerClub(g);
@@ -74,6 +75,8 @@ export function ClubScreen({ g, update }: ScreenProps) {
           <Bar value={club.fanMood} />
         </div>
       </Card>
+
+      <StaffCard g={g} update={update} />
 
       <Card title="Facilities">
         <div className="meter-row">

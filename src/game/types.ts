@@ -42,6 +42,18 @@ export interface Player {
   seasonGoals: number;
   seasonAssists: number;
   seasonRatingSum: number;
+  /** Seasons left on the contract, counting the current one. */
+  contractYears: number;
+  releaseClause?: number;
+  /** Share of a future fee owed to the club this player was bought from. */
+  sellOnPct?: number;
+  /** Players outside the simulated nation play for a named foreign club. */
+  abroadClub?: string;
+  abroadTier?: number;
+  /** Scouting region: a nation id or 'RoW'. */
+  region: string;
+  /** 0-1, fixes where the true rating sits inside a scouting band. */
+  bandSeed: number;
   /** Starts the player expects out of the club's league matches, as a share 0-1. */
   expectedPlaytime: number;
   recentStarts: number; // rolling, decays each week
@@ -213,6 +225,68 @@ export interface SetupSliders {
 
 export type Phase = 'season' | 'seasonEnd';
 
+export type StaffRole = 'Scout' | 'Head of Youth' | 'Physio' | 'GK coach' | 'DEF coach' | 'MID coach' | 'ATT coach';
+
+export interface Staff {
+  id: number;
+  name: string;
+  role: StaffRole;
+  stars: number; // 1-5
+  wage: number; // per week
+  age: number;
+}
+
+export interface ScoutFilters {
+  position?: Position;
+  maxAge?: number;
+  minRating?: number;
+  maxFee?: number;
+}
+
+export interface ScoutAssignment {
+  scoutId: number;
+  region: string;
+  filters: ScoutFilters;
+  /** Weeks until the next batch of reports. */
+  weeksLeft: number;
+}
+
+export interface KnownPlayer {
+  playerId: number;
+  weeksWatched: number;
+  /** Best scout stars that has watched the player. */
+  stars: number;
+  foundWeek: number;
+  foundSeason: number;
+}
+
+export interface Scouting {
+  assignments: ScoutAssignment[];
+  known: Record<number, KnownPlayer>;
+  shortlist: number[];
+}
+
+export interface IncomingBid {
+  id: number;
+  playerId: number;
+  fromClub: number; // club id, or 0 for a foreign club
+  fromName: string;
+  fee: number;
+  expiresWeek: number;
+  countered?: boolean;
+}
+
+export interface TransferRecord {
+  season: number;
+  week: number;
+  playerName: string;
+  fromName: string;
+  toName: string;
+  fee: number;
+  /** In from the player club's point of view. */
+  direction: 'in' | 'out';
+}
+
 export interface GameState {
   version: number;
   slot: number;
@@ -240,6 +314,13 @@ export interface GameState {
   pendingGroups?: Record<string, number[]> | null;
   settings: Settings;
   nextId: number;
+  staff: Staff[];
+  staffMarket: Staff[];
+  scouting: Scouting;
+  incomingBids: IncomingBid[];
+  transferLog: TransferRecord[];
+  /** Consecutive weeks spent overdrawn; long runs bring a transfer embargo. */
+  overdraftWeeks: number;
 }
 
 export type ObjectiveLevel = 0 | 1 | 2 | 3 | 4; // avoid relegation .. promotion

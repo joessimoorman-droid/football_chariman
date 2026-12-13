@@ -48,7 +48,7 @@ export const TIER_SPREAD = 5;
 
 export const FINANCE = {
   /** TV money per week by tier. */
-  tvPerWeek: [0, 520_000, 70_000, 14_000, 4_000, 800],
+  tvPerWeek: [0, 520_000, 70_000, 14_000, 4_000, 1_200],
   /** Base sponsor income per week by tier (setup slider and fans scale it). */
   sponsorPerWeek: [0, 300_000, 45_000, 9_000, 2_600, 900],
   /** Default matchday ticket price by tier. */
@@ -71,7 +71,7 @@ export const FINANCE = {
 
 /** Weekly wage for a player of a given rating. */
 export function wageFor(rating: number): number {
-  const raw = 55 * Math.pow(1.13, rating - 30);
+  const raw = 40 * Math.pow(1.13, rating - 30);
   return roundNice(raw);
 }
 

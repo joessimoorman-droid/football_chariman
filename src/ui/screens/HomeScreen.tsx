@@ -68,6 +68,15 @@ export function HomeScreen({ g, update, goTo }: ScreenProps & { goTo: (t: Tab) =
         </button>
       )}
 
+      {g.incomingBids.length > 0 && (
+        <Card onClick={() => goTo('transfers')} style={{ borderLeft: '6px solid var(--warn)' }}>
+          <b>
+            {g.incomingBids.length} bid{g.incomingBids.length > 1 ? 's' : ''} for your players
+          </b>
+          <div className="muted small">Tap to answer in Transfers before they expire.</div>
+        </Card>
+      )}
+
       <div className="grid-2">
         <Card onClick={() => goTo('league')}>
           <div className="big-number">{table[pos - 1]?.played ? ordinal(pos) : '–'}</div>
