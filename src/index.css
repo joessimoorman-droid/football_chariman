@@ -571,3 +571,56 @@ table.league.mini .club-cell { max-width: none; }
 }
 .club-cell .cc-flag { flex-shrink: 0; display: inline-flex; margin-left: 2px; overflow: visible; }
 .trophy-list { list-style: none; padding-left: 0; }
+
+/* ---------- player tables ---------- */
+.ptable { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.ptable-tools { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.ptable-tools .btn.on { background: #0f172a; color: #fff; }
+.ptable-count { margin-left: auto; }
+.filter-panel { background: var(--card); border-radius: 16px; padding: 12px; display: grid; grid-template-columns: 1fr 1fr; gap: 10px 12px; }
+.ff { display: flex; flex-direction: column; gap: 4px; min-width: 0; font-size: 0.78rem; font-weight: 800; color: var(--muted); }
+.ff > span { text-transform: uppercase; letter-spacing: 0.04em; }
+.ff input, .ff select { width: 100%; min-width: 0; padding: 8px 10px; border-radius: 10px; border: 2px solid var(--line); background: #fff; font-size: 16px; min-height: 42px; font-weight: 600; color: var(--ink); }
+.ff-range { display: flex; align-items: center; gap: 6px; }
+.ff-checks { grid-column: 1 / -1; color: var(--ink); font-weight: 600; gap: 6px; }
+.ff-checks input { width: 20px; height: 20px; min-height: 0; padding: 0; }
+.ptable-scroll { background: var(--card); border-radius: 16px; overflow-x: auto; -webkit-overflow-scrolling: touch; }
+.ptable-table { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 0.85rem; font-variant-numeric: tabular-nums; }
+.ptable-table th { font-size: 0.7rem; color: var(--muted); font-weight: 800; text-transform: uppercase; letter-spacing: 0.03em; padding: 0 6px; height: 38px; white-space: nowrap; position: sticky; top: 0; background: var(--card); }
+.ptable-table th button { border: 0; background: none; font: inherit; color: inherit; text-transform: inherit; letter-spacing: inherit; padding: 8px 0; display: inline-flex; align-items: center; gap: 2px; }
+.ptable-table th.sorted { color: var(--ink); }
+.sort-arrow { font-size: 0.6rem; min-width: 8px; }
+.ptable-table td { padding: 7px 6px; border-top: 1px solid var(--line); white-space: nowrap; font-weight: 600; background: var(--card); }
+.ptable-table .left { text-align: left; }
+.ptable-table .right { text-align: right; }
+.ptable-table .center { text-align: center; }
+.ptable-table tr.clickable { cursor: pointer; }
+.ptable-table tr.clickable:active td { background: #f1f5f9; }
+/* The name stays put while the rest of the row scrolls sideways on phones. */
+.ptable-table .name-col { position: sticky; left: 0; z-index: 1; padding-left: 12px; box-shadow: 1px 0 0 var(--line); }
+.ptable-table th.name-col { z-index: 2; }
+.tname { display: inline-flex; align-items: center; max-width: 42vw; font-weight: 800; }
+.tname-text { overflow: hidden; text-overflow: ellipsis; }
+.tname .tag { flex-shrink: 0; }
+.tstar { color: #f59e0b; margin-left: 4px; }
+.tpos { font-size: 0.78rem; color: var(--muted); font-weight: 700; }
+.rating-pill.tp { display: inline-block; min-width: 30px; padding: 3px 5px; font-size: 0.8rem; border-radius: 8px; }
+.ptable-table .rating-pill { display: inline-block; min-width: 34px; padding: 3px 6px; font-size: 0.8rem; border-radius: 8px; }
+.tmeter { display: inline-flex; flex-direction: column; gap: 2px; min-width: 34px; font-size: 0.8rem; }
+.ptable-table .club-col { max-width: 150px; overflow: hidden; text-overflow: ellipsis; }
+.ptable-table .wrap-col { white-space: normal; min-width: 160px; font-size: 0.8rem; }
+.ptable-table .delta { font-size: 0.85rem; min-width: 0; text-align: center; }
+.ptable-table .btn.small { min-height: 32px; padding: 4px 10px; font-size: 0.8rem; }
+@media (min-width: 960px) {
+  .filter-panel { grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); }
+  .ptable-table { font-size: 0.92rem; }
+  .ptable-table td { padding: 9px 10px; }
+  .ptable-table th { padding: 0 10px; }
+  .tname { max-width: 260px; }
+  .ptable-table .club-col { max-width: 220px; }
+}
+@media (hover: hover) and (pointer: fine) {
+  .ptable-table tr.clickable:hover td { background: color-mix(in srgb, var(--kit1) 7%, white); }
+  .ptable-table th button:hover { color: var(--ink); }
+}
+.ptable-table .tag { margin-left: 5px; font-size: 0.66rem; padding: 1px 5px; }
