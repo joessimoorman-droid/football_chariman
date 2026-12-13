@@ -10,6 +10,7 @@ import type { ScreenProps, Tab } from '../GameShell';
 import { MatchFlow } from '../match/MatchFlow';
 import { ResultsList } from '../match/ResultsList';
 import { SeasonEnd } from '../SeasonEnd';
+import { GameVersion } from '../GameVersion';
 import { Sheet } from '../common';
 import { windowStatus } from '../../game/transfers';
 import type { GameState } from '../../game/types';
@@ -190,6 +191,7 @@ export function HomeScreen({ g, update, goTo }: ScreenProps & { goTo: (t: Tab) =
           </button>
         </Sheet>
       )}
+      <GameVersion />
     </div>
   );
 }

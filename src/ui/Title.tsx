@@ -6,6 +6,7 @@ import type { CloudMeta } from '../cloud/types';
 import { deleteSave, importSave, listSaves, storageIsPersistent, type SaveMeta } from '../game/save';
 import { downloadSlot } from './backup';
 import { textOn } from './common';
+import { GameVersion } from './GameVersion';
 
 export function Title({ onNew, onLoad, cloudBusy }: { onNew: (slot: number) => void; onLoad: (slot: number) => void; cloudBusy: Promise<unknown> }) {
   const cloud = useCloud();
@@ -278,6 +279,7 @@ export function Title({ onNew, onLoad, cloudBusy }: { onNew: (slot: number) => v
         {backend ? 'Careers are saved on this device and uploaded to the cloud after each week.' : 'Saves stay on this device.'} Tap ⤓ on a career to keep a
         backup file.
       </p>
+      <GameVersion />
     </div>
   );
 }
