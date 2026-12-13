@@ -54,6 +54,10 @@ export interface Player {
   region: string;
   /** In the player club's youth academy rather than the first team. */
   academy?: boolean;
+  /** Put up for sale by their club: on the public transfer list at a lower price. */
+  listed?: boolean;
+  /** Season they became a free agent; long-unsigned free agents retire. */
+  freeSince?: number;
   /** 0-1, fixes where the true rating sits inside a scouting band. */
   bandSeed: number;
   /** Starts the player expects out of the club's league matches, as a share 0-1. */

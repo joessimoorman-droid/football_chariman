@@ -62,8 +62,16 @@ export function playerValue(p: Player): number {
 }
 
 /** What the selling club wants. Free agents cost nothing; a release clause caps the price. */
+/** Share of a player's value a club asks for once he's transfer listed (unlisted players go for 120%, key players more). */
+export const LISTED_PRICE = 0.75;
+
 export function askingPrice(state: GameState, p: Player): number {
   if (p.clubId === 0 && !p.abroadClub) return 0;
+  // Listed players are surplus to requirements: their club takes less.
+  if (p.listed) {
+    const listedAsk = roundNice(playerValue(p) * LISTED_PRICE);
+    return p.releaseClause && p.releaseClause < listedAsk ? p.releaseClause : listedAsk;
+  }
   let ask = playerValue(p) * 1.2;
   if (p.clubId > 0) {
     // Clubs hold on to their key players.
@@ -233,6 +241,8 @@ export function signPlayer(state: GameState, rng: Rng, playerId: number, fee: nu
   if (fee > 0) addMoney(club, 'Transfer fees', -fee);
   if (c.signingFee > 0) addMoney(club, 'Signing fees', -c.signingFee);
   p.clubId = club.id;
+  p.listed = false;
+  p.freeSince = undefined;
   p.abroadClub = undefined;
   p.abroadTier = undefined;
   p.wage = c.wage;
@@ -274,6 +284,7 @@ export function releasePlayer(state: GameState, playerId: number): void {
   addMoney(club, 'Transfer fees', -releaseCost(p));
   p.clubId = 0;
   p.contractYears = 0;
+  p.freeSince = state.season;
   p.sellOnPct = undefined;
   p.releaseClause = undefined;
   news(state, `${fullName(p)} released`, 'The player leaves as a free agent.', 'neutral');
@@ -416,4 +427,62 @@ export function managerWishlist(state: GameState): WishItem[] {
   // Prefer gaps in the spine, then by line.
   const order = { GK: 0, DEF: 1, MID: 2, ATT: 3 };
   return wishes.sort((a, b) => order[lineOf(a.position)] - order[lineOf(b.position)]).slice(0, 3);
+}
+
+// ---------- the transfer list ----------
+
+/** Players on the public transfer list: listed by their clubs, at home and abroad. */
+export function transferListed(state: GameState): Player[] {
+  return Object.values(state.players).filter((p) => p.listed && p.clubId !== state.playerClubId);
+}
+
+/** Free agents anywhere: no club, no fee. */
+export function freeAgents(state: GameState): Player[] {
+  return Object.values(state.players).filter((p) => p.clubId === 0 && !p.abroadClub);
+}
+
+/**
+ * Clubs put surplus players on the list and take some off again. Called at the
+ * start of each season and once a month. Each AI club keeps one to three
+ * players listed: the weakest, the oldest, or ones it has too many of.
+ */
+export function refreshTransferList(state: GameState, rng: Rng, seasonStart = false): void {
+  const byClub = new Map<number, Player[]>();
+  const abroad: Player[] = [];
+  for (const p of Object.values(state.players)) {
+    if (p.clubId === state.playerClubId) {
+      p.listed = false;
+      continue;
+    }
+    if (p.clubId > 0) {
+      const list = byClub.get(p.clubId) ?? [];
+      list.push(p);
+      byClub.set(p.clubId, list);
+    } else if (p.abroadClub) abroad.push(p);
+    else p.listed = false;
+  }
+  for (const [, squad] of byClub) {
+    // Some come off the list: the club changed its mind.
+    for (const p of squad) if (p.listed && rng.chance(seasonStart ? 0.5 : 0.1)) p.listed = false;
+    const listed = squad.filter((p) => p.listed).length;
+    const want = (squad.length > SQUAD.size ? 2 : 1) + (rng.chance(0.3) ? 1 : 0);
+    if (listed >= want) continue;
+    if (!seasonStart && !rng.chance(0.3)) continue;
+    const sorted = [...squad].filter((p) => !p.listed).sort((a, b) => surplusScore(b) - surplusScore(a));
+    for (let i = 0; i < want - listed && i < sorted.length; i++) {
+      const pick = rng.weighted(sorted.slice(0, 5), [5, 3, 2, 1, 1].slice(0, Math.min(5, sorted.length)));
+      pick.listed = true;
+      sorted.splice(sorted.indexOf(pick), 1);
+    }
+  }
+  // Abroad, about one player in eight is for sale at any time.
+  for (const p of abroad) {
+    if (p.listed && rng.chance(0.12)) p.listed = false;
+    else if (!p.listed && rng.chance(seasonStart ? 0.12 : 0.02)) p.listed = true;
+  }
+}
+
+/** How likely a club is to want rid of a player. */
+function surplusScore(p: Player): number {
+  return -p.rating + Math.max(0, p.age - 29) * 3 + (p.morale < 40 ? 6 : 0) + (p.personality === 'Mercenary' ? 3 : 0);
 }
