@@ -155,11 +155,12 @@ export interface TableRow {
 
 export interface MatchEvent {
   minute: number;
-  type: 'goal' | 'disallowed' | 'yellow' | 'red' | 'sub' | 'injury' | 'chance';
+  type: 'goal' | 'disallowed' | 'yellow' | 'red' | 'sub' | 'injury' | 'chance' | 'keeper';
   side: 'home' | 'away';
   playerId: number;
   assistId?: number;
   otherPlayerId?: number; // the player coming on for a sub
+  secondYellow?: boolean; // a red that came from two yellows (shorter ban)
   text: string;
 }
 

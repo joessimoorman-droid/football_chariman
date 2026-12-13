@@ -37,7 +37,8 @@ interface LiveSide {
   onPitch: LineupEntry[];
   bench: number[];
   subsLeft: number;
-  sentOff: number;
+  /** An outfield player is standing in goal. */
+  makeshiftKeeper: boolean;
   yellows: Map<number, number>;
   goals: Map<number, number>;
   assists: Map<number, number>;
@@ -85,7 +86,7 @@ export function simulateMatch(
     onPitch: side.lineup.starters.map((e) => ({ ...e })),
     bench: [...side.lineup.bench],
     subsLeft: 5,
-    sentOff: 0,
+    makeshiftKeeper: false,
     yellows: new Map(),
     goals: new Map(),
     assists: new Map(),
@@ -109,9 +110,59 @@ export function simulateMatch(
     minutesPlayed.set(playerId, minute);
   };
 
+  const isKeeper = (id: number) => players[id].positions.includes('GK');
+
+  /**
+   * After the keeper leaves without a like-for-like change, put someone in
+   * goal: the bench keeper for an outfield player if a sub is left, otherwise
+   * the outfield player best suited to it.
+   */
+  const coverGoal = (s: LiveSide, minute: number, shownMinute: number) => {
+    if (s.onPitch.some((e) => e.slot === 'GK')) return;
+    const outfield = s.onPitch.filter((e) => e.slot !== 'GK');
+    if (outfield.length === 0) return;
+    const benchKeeper = s.bench.find(isKeeper);
+    if (s.subsLeft > 0 && benchKeeper !== undefined) {
+      // The weakest attacker (or weakest outfield player) makes way.
+      const attackers = outfield.filter((e) => lineOf(e.slot) === 'ATT');
+      const pool = attackers.length ? attackers : outfield;
+      const out = pool.reduce((a, b) => (effectiveRating(players[b.playerId], b.slot) < effectiveRating(players[a.playerId], a.slot) ? b : a));
+      s.bench = s.bench.filter((id) => id !== benchKeeper);
+      s.subsLeft--;
+      minutesPlayed.set(out.playerId, minute);
+      const outId = out.playerId;
+      out.playerId = benchKeeper;
+      out.slot = 'GK';
+      allEntries.push({ playerId: benchKeeper, slot: 'GK' });
+      (s.key === 'home' ? subsHome : subsAway).push(benchKeeper);
+      events.push({
+        minute: shownMinute,
+        type: 'sub',
+        side: s.key,
+        playerId: outId,
+        otherPlayerId: benchKeeper,
+        text: `${shortPlayerName(players[benchKeeper])} comes on in goal for ${shortPlayerName(players[outId])}`,
+      });
+      return;
+    }
+    const stand = outfield.reduce((a, b) => (effectiveRating(players[b.playerId], 'GK') > effectiveRating(players[a.playerId], 'GK') ? b : a));
+    stand.slot = 'GK';
+    s.makeshiftKeeper = !isKeeper(stand.playerId);
+    events.push({
+      minute: shownMinute,
+      type: 'keeper',
+      side: s.key,
+      playerId: stand.playerId,
+      text: s.makeshiftKeeper ? `No keeper left: ${shortPlayerName(players[stand.playerId])} goes in goal` : `${shortPlayerName(players[stand.playerId])} goes in goal`,
+    });
+  };
+
   const makeSub = (s: LiveSide, outId: number, minute: number, reason: 'tactical' | 'injury') => {
     if (s.subsLeft <= 0 || s.bench.length === 0) {
-      if (reason === 'injury') removeFromPitch(s, outId, minute);
+      if (reason === 'injury') {
+        removeFromPitch(s, outId, minute);
+        coverGoal(s, minute, Math.min(minute, 90));
+      }
       return;
     }
     const outEntry = s.onPitch.find((e) => e.playerId === outId);
@@ -125,6 +176,7 @@ export function simulateMatch(
     });
     const inId = s.bench.splice(bestIdx, 1)[0];
     s.subsLeft--;
+    if (outEntry.slot === 'GK') s.makeshiftKeeper = !isKeeper(inId);
     minutesPlayed.set(outId, minute);
     outEntry.playerId = inId;
     const entry: LineupEntry = { playerId: inId, slot: outEntry.slot };
@@ -150,7 +202,11 @@ export function simulateMatch(
   for (let minute = 1; minute <= total; minute++) {
     for (const s of [H, A]) {
       const opp = s === H ? A : H;
-      const manPenalty = Math.pow(0.78, s.sentOff) / Math.pow(0.85, opp.sentOff);
+      // Playing a man short costs goals at both ends; an outfield player in goal costs more.
+      const manPenalty =
+        Math.pow(MATCH.shortHandedAttack, 11 - s.onPitch.length) *
+        Math.pow(MATCH.shortHandedDefence, 11 - opp.onPitch.length) *
+        (opp.makeshiftKeeper ? MATCH.makeshiftKeeper : 1);
       const shownMinute = Math.min(minute, 90);
 
       // Goals.
@@ -178,15 +234,21 @@ export function simulateMatch(
 
       // Bookings.
       if (rng.chance(MATCH.yellowsPerTeam / total)) {
-        const e = pickWeighted(s.onPitch, (x) => (lineOf(x.slot) === 'DEF' || x.slot === 'CDM' ? 2 : 1) * (players[x.playerId].personality === 'Hothead' ? 2 : 1));
+        const e = pickWeighted(
+          s.onPitch,
+          (x) =>
+            (lineOf(x.slot) === 'DEF' || x.slot === 'CDM' ? 2 : 1) *
+            (players[x.playerId].personality === 'Hothead' ? 2 : 1) *
+            (s.yellows.has(x.playerId) ? MATCH.bookedCaution : 1),
+        );
         if (e) {
           const count = (s.yellows.get(e.playerId) ?? 0) + 1;
           s.yellows.set(e.playerId, count);
           if (count >= 2) {
-            events.push({ minute: shownMinute, type: 'red', side: s.key, playerId: e.playerId, text: `Second yellow: ${shortPlayerName(players[e.playerId])} is sent off` });
-            s.sentOff++;
+            events.push({ minute: shownMinute, type: 'red', side: s.key, playerId: e.playerId, secondYellow: true, text: `Second yellow: ${shortPlayerName(players[e.playerId])} is sent off` });
             sentOffIds.add(e.playerId);
             removeFromPitch(s, e.playerId, minute);
+            coverGoal(s, minute, shownMinute);
           } else {
             events.push({ minute: shownMinute, type: 'yellow', side: s.key, playerId: e.playerId, text: `Yellow card for ${shortPlayerName(players[e.playerId])}` });
           }
@@ -196,9 +258,9 @@ export function simulateMatch(
         const e = pickWeighted(s.onPitch, (x) => (x.slot === 'GK' ? 0.2 : 1) * (players[x.playerId].personality === 'Hothead' ? 3 : 1));
         if (e) {
           events.push({ minute: shownMinute, type: 'red', side: s.key, playerId: e.playerId, text: `Straight red card for ${shortPlayerName(players[e.playerId])}` });
-          s.sentOff++;
           sentOffIds.add(e.playerId);
           removeFromPitch(s, e.playerId, minute);
+          coverGoal(s, minute, shownMinute);
         }
       }
 
@@ -312,7 +374,9 @@ export function applyMatchToPlayers(rng: Rng, result: MatchResult, players: Reco
       p.yellows++;
       if (p.yellows % SQUAD.yellowBanEvery === 0) p.banMatches += 1;
     } else if (ev.type === 'red') {
-      p.banMatches += rng.weighted([1, 2, 3], [5, 3, 1]);
+      // Two yellows: one match. A straight red: usually one, sometimes three for violent conduct.
+      const secondYellow = ev.secondYellow ?? ev.text.startsWith('Second yellow');
+      p.banMatches += secondYellow ? 1 : rng.weighted([1, 3], [3, 1]);
     } else if (ev.type === 'injury') {
       const weeks = rng.weighted([1, 2, 3, 4, 6, 10, 16], [30, 25, 15, 12, 9, 6, 3]);
       // +1 because the weekly tick runs straight after the match.
