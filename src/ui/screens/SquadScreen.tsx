@@ -1,15 +1,16 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { playerChemistry, teamChemistry } from '../../game/chemistry';
-import { formatWage, playerClub, squadOf } from '../../game/engine';
-import { isAvailable } from '../../game/lineup';
-import { initials } from '../../game/players';
+import { formatWage, playerClub, sideFor, squadOf } from '../../game/engine';
+import { effectiveRating, isAvailable } from '../../game/lineup';
+import { initials, shortPlayerName } from '../../game/players';
 import { lineOf, type Line } from '../../game/positions';
-import type { Player } from '../../game/types';
+import type { GameState, Player } from '../../game/types';
+import { bidFor, moodOf, moodReason, pitchRow, pitchX, ratingChange } from '../../game/squadInfo';
 import { NATIONS } from '../../game/nations';
 import { Avatar, Bar, Card, RatingPill, Sheet } from '../common';
 import { Flag } from '../Flag';
 import { band, potentialText } from '../../game/scouting';
-import { releaseCost, releasePlayer } from '../../game/transfers';
+import { playerValue, releaseCost, releasePlayer } from '../../game/transfers';
 import { formatMoney } from '../../game/engine';
 import { Negotiation } from '../transfers/Negotiation';
 import type { ScreenProps } from '../GameShell';
@@ -22,14 +23,28 @@ const LINES: { id: Line; label: string }[] = [
   { id: 'ATT', label: 'Attackers' },
 ];
 
+type View = 'players' | 'lineup' | 'progress' | 'money' | 'mood';
+
+const VIEWS: { id: View; label: string }[] = [
+  { id: 'players', label: 'Players' },
+  { id: 'lineup', label: 'Line-up' },
+  { id: 'progress', label: 'Progress' },
+  { id: 'money', label: 'Money' },
+  { id: 'mood', label: 'Mood' },
+];
+
 export function SquadScreen({ g, update }: ScreenProps) {
   const club = playerClub(g);
   const manager = g.managers[club.managerId];
   const squad = squadOf(g, club.id).sort((a, b) => b.rating - a.rating);
   const [selected, setSelected] = useState<Player | null>(null);
   const [view, setView] = useState<'first' | 'academy'>('first');
+  const [sub, setSub] = useState<View>('lineup');
   const chem = Math.round(teamChemistry(squad, squad, manager));
   const wageBill = squad.reduce((s, p) => s + p.wage, 0);
+  const row = (p: Player, right?: ReactNode, extra?: ReactNode) => (
+    <PlayerRow key={p.id} g={g} p={p} onClick={() => setSelected(p)} right={right} extra={extra} />
+  );
 
   return (
     <div className="stack">
@@ -56,7 +71,17 @@ export function SquadScreen({ g, update }: ScreenProps) {
 
       {view === 'academy' && <AcademyView g={g} update={update} />}
 
-      {view === 'first' && <>
+      {view === 'first' && (
+        <div className="segmented compact" role="tablist">
+          {VIEWS.map((v) => (
+            <button key={v.id} role="tab" aria-selected={sub === v.id} className={sub === v.id ? 'on' : ''} onClick={() => setSub(v.id)}>
+              {v.label}
+            </button>
+          ))}
+        </div>
+      )}
+
+      {view === 'first' && sub === 'players' && <>
       <div className="grid-3">
         <Card>
           <div className="big-number">{squad.length}</div>
@@ -78,30 +103,205 @@ export function SquadScreen({ g, update }: ScreenProps) {
         return (
           <div key={line.id} className="stack-tight">
             <h2 className="section-title">{line.label}</h2>
-            {players.map((p) => (
-              <button key={p.id} className="player-row" onClick={() => setSelected(p)}>
-                <Avatar text={initials(p)} kit={club.kit} size={40} />
-                <div className="pr-main">
-                  <div className="pr-name">
-                    {p.firstName} {p.lastName}
-                    {p.injuryWeeks > 0 && <span className="tag bad">✚ {p.injuryWeeks}w</span>}
-                    {p.banMatches > 0 && <span className="tag bad">Banned</span>}
-                  </div>
-                  <div className="pr-sub">
-                    {p.positions.join(' · ')} · {p.age}
-                  </div>
-                  <Bar value={p.fitness} height={5} />
-                </div>
-                <RatingPill value={p.rating} />
-              </button>
-            ))}
+            {players.map((p) => row(p, undefined, <Bar value={p.fitness} height={5} />))}
           </div>
         );
       })}
       </>}
 
+      {view === 'first' && sub === 'lineup' && <LineupView g={g} squad={squad} row={row} onPick={setSelected} />}
+      {view === 'first' && sub === 'progress' && <ProgressView squad={squad} row={row} />}
+      {view === 'first' && sub === 'money' && <MoneyView g={g} squad={squad} row={row} />}
+      {view === 'first' && sub === 'mood' && <MoodView g={g} squad={squad} row={row} />}
+
       {selected && <PlayerSheet g={g} p={selected} squad={squad} update={update} onClose={() => setSelected(null)} />}
     </div>
+  );
+}
+
+type RowFn = (p: Player, right?: ReactNode, extra?: ReactNode) => ReactNode;
+
+function PlayerRow({ g, p, onClick, right, extra }: { g: GameState; p: Player; onClick: () => void; right?: ReactNode; extra?: ReactNode }) {
+  const club = g.clubs[p.clubId];
+  const bid = bidFor(g, p.id);
+  return (
+    <button className="player-row" onClick={onClick}>
+      <Avatar text={initials(p)} kit={club.kit} size={40} />
+      <div className="pr-main">
+        <div className="pr-name">
+          {p.firstName} {p.lastName}
+          {p.injuryWeeks > 0 && <span className="tag bad">✚ {p.injuryWeeks}w</span>}
+          {p.banMatches > 0 && <span className="tag bad">Banned</span>}
+        </div>
+        <div className="pr-sub">
+          {p.positions.join(' · ')} · {p.age}
+        </div>
+        {bid && <div className="bid-line">Bid {formatMoney(g, bid.fee)} from {bid.fromName}</div>}
+        {extra}
+      </div>
+      {right ?? <RatingPill value={p.rating} />}
+    </button>
+  );
+}
+
+function Change({ n }: { n: number }) {
+  return <span className={`delta ${n > 0 ? 'up' : n < 0 ? 'down' : ''}`}>{n > 0 ? `+${n}` : n < 0 ? `−${-n}` : '±0'}</span>;
+}
+
+function LineupView({ g, squad, row, onPick }: { g: GameState; squad: Player[]; row: RowFn; onPick: (p: Player) => void }) {
+  const club = playerClub(g);
+  const manager = g.managers[club.managerId];
+  const { lineup } = sideFor(g, club.id, squad);
+  const starters = lineup.starters.map((e, i) => ({ ...e, i, p: g.players[e.playerId] }));
+  const avg = starters.length ? starters.reduce((s, e) => s + e.p.rating, 0) / starters.length : 0;
+  const weakest = [...starters].sort((a, b) => effectiveRating(a.p, a.slot) - effectiveRating(b.p, b.slot)).slice(0, 3);
+  const weakIds = new Set(weakest.map((e) => e.i));
+  const rows = [4, 3, 2, 1, 0]
+    .map((r) => starters.filter((e) => pitchRow(e.slot, manager.formation) === r).sort((a, b) => pitchX(a.slot) - pitchX(b.slot) || a.i - b.i))
+    .filter((r) => r.length);
+  const used = new Set([...lineup.starters.map((e) => e.playerId), ...lineup.bench]);
+  const rest = squad.filter((p) => !used.has(p.id));
+
+  return (
+    <>
+      <Card>
+        <div className="kv">
+          <span>Formation</span>
+          <b>{manager.formation}</b>
+        </div>
+        <div className="kv">
+          <span>Average rating of the XI</span>
+          <b>{Math.round(avg)}</b>
+        </div>
+        <div className="muted small">
+          Weakest spots: {weakest.map((e) => `${e.slot} ${Math.round(effectiveRating(e.p, e.slot))}`).join(', ')}. The team the manager would pick if the match were today.
+        </div>
+      </Card>
+      <div className="pitch">
+        {rows.map((r, ri) => (
+          <div key={ri} className="pitch-row">
+            {r.map((e) => {
+              const out = !e.p.positions.includes(e.slot);
+              return (
+                <button key={e.i} className={`pitch-spot ${weakIds.has(e.i) ? 'weak' : ''}`} onClick={() => onPick(e.p)}>
+                  <RatingPill value={out ? effectiveRating(e.p, e.slot) : e.p.rating} />
+                  <span className="ps-name">{shortPlayerName(e.p)}</span>
+                  <span className="ps-slot">
+                    {e.slot}
+                    {out && ' (out of pos.)'}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        ))}
+      </div>
+      <div className="muted small">Ratings in red outline are the three weakest spots. Out-of-position players show the rating they bring to that slot.</div>
+      {lineup.bench.length > 0 && <h2 className="section-title">Bench</h2>}
+      {lineup.bench.map((id) => row(g.players[id]))}
+      {rest.length > 0 && <h2 className="section-title">Not in the matchday squad</h2>}
+      {rest.map((p) => row(p, undefined, !isAvailable(p) ? undefined : <div className="pr-sub">Left out by the manager</div>))}
+    </>
+  );
+}
+
+function ProgressView({ squad, row }: { squad: Player[]; row: RowFn }) {
+  const sorted = [...squad].sort((a, b) => ratingChange(b) - ratingChange(a) || a.age - b.age);
+  const up = squad.filter((p) => ratingChange(p) > 0).length;
+  const down = squad.filter((p) => ratingChange(p) < 0).length;
+  return (
+    <>
+      <div className="grid-2">
+        <Card>
+          <div className="big-number good-text">{up}</div>
+          <div className="muted small">improving</div>
+        </Card>
+        <Card>
+          <div className="big-number bad-text">{down}</div>
+          <div className="muted small">declining</div>
+        </Card>
+      </div>
+      <div className="muted small">Rating now compared with the start of the season. Players develop once a month in training.</div>
+      {sorted.map((p) =>
+        row(
+          p,
+          <div className="pr-right">
+            <Change n={ratingChange(p)} />
+            <RatingPill value={p.rating} />
+          </div>,
+          <div className="pr-sub">
+            Started the season at {Math.round(p.seasonStartRating ?? p.rating)}
+          </div>,
+        ),
+      )}
+    </>
+  );
+}
+
+function MoneyView({ g, squad, row }: { g: GameState; squad: Player[]; row: RowFn }) {
+  const sorted = [...squad].sort((a, b) => a.contractYears - b.contractYears || playerValue(b) - playerValue(a));
+  const wageBill = squad.reduce((s, p) => s + p.wage, 0);
+  const value = squad.reduce((s, p) => s + playerValue(p), 0);
+  const years = (n: number) => (n <= 1 ? 'Last season of contract' : `${n} seasons left`);
+  return (
+    <>
+      <div className="grid-2">
+        <Card>
+          <div className="big-number small-num">{formatWage(g, wageBill)}</div>
+          <div className="muted small">wage bill</div>
+        </Card>
+        <Card>
+          <div className="big-number small-num">{formatMoney(g, value)}</div>
+          <div className="muted small">squad value</div>
+        </Card>
+      </div>
+      <div className="muted small">Sorted by contract length, expiring first. Value is a rough market value; clubs ask more for key players.</div>
+      {sorted.map((p) =>
+        row(
+          p,
+          <div className="pr-right money">
+            <b>{formatMoney(g, playerValue(p))}</b>
+            <span className="muted small">value</span>
+          </div>,
+          <div className="pr-sub">
+            {formatWage(g, p.wage)} · <span className={p.contractYears <= 1 ? 'bad-text' : ''}>{years(p.contractYears)}</span>
+          </div>,
+        ),
+      )}
+    </>
+  );
+}
+
+function MoodView({ g, squad, row }: { g: GameState; squad: Player[]; row: RowFn }) {
+  const manager = g.managers[playerClub(g).managerId];
+  const sorted = [...squad].sort((a, b) => a.morale - b.morale);
+  const unhappy = squad.filter((p) => p.morale < 50).length;
+  const happy = squad.filter((p) => p.morale >= 70).length;
+  return (
+    <>
+      <div className="grid-2">
+        <Card>
+          <div className="big-number good-text">{happy}</div>
+          <div className="muted small">happy</div>
+        </Card>
+        <Card>
+          <div className="big-number bad-text">{unhappy}</div>
+          <div className="muted small">unhappy</div>
+        </Card>
+      </div>
+      <div className="muted small">Least happy first. Tap a player to see everything that affects them.</div>
+      {sorted.map((p) => {
+        const mood = moodOf(p);
+        return row(
+          p,
+          <span className={`mood-tag ${mood === 'Happy' ? 'good' : mood === 'Content' ? '' : 'bad'}`}>{mood}</span>,
+          <>
+            <div className="pr-sub">{moodReason(p, squad, manager)}</div>
+            <Bar value={p.morale} height={5} />
+          </>,
+        );
+      })}
+    </>
   );
 }
 
@@ -125,6 +325,8 @@ function PlayerSheet({ g, p, squad, update, onClose }: { g: ScreenProps['g']; p:
   const manager = g.managers[club.managerId];
   const chem = playerChemistry(p, squad, manager);
   const nat = p.nationality === 'RoW' ? 'Rest of world' : NATIONS[p.nationality as keyof typeof NATIONS]?.name;
+  const bid = bidFor(g, p.id);
+  const change = ratingChange(p);
   const avgRating = p.seasonApps ? (p.seasonRatingSum / p.seasonApps).toFixed(1) : '–';
   return (
     <Sheet title={`${p.firstName} ${p.lastName}`} onClose={onClose}>
@@ -150,6 +352,11 @@ function PlayerSheet({ g, p, squad, update, onClose }: { g: ScreenProps['g']; p:
         <RatingPill value={p.rating} />
       </div>
       <div className="muted small">Potential (Head of Youth's estimate): {potentialText(band(g, p))}</div>
+      {bid && (
+        <div className="notice">
+          <b>{bid.fromName}</b> have bid {formatMoney(g, bid.fee)} for {p.lastName}. Answer it under Transfers.
+        </div>
+      )}
 
       <div className="grid-3">
         <div className="stat">
@@ -164,6 +371,13 @@ function PlayerSheet({ g, p, squad, update, onClose }: { g: ScreenProps['g']; p:
           <div className="stat-value">{avgRating}</div>
           <div className="stat-label">avg rating</div>
         </div>
+      </div>
+
+      <div className="kv">
+        <span>Rating since the start of the season</span>
+        <b>
+          {Math.round(p.seasonStartRating ?? p.rating)} → {Math.round(p.rating)} <Change n={change} />
+        </b>
       </div>
 
       <div className="meter-row">
@@ -193,6 +407,10 @@ function PlayerSheet({ g, p, squad, update, onClose }: { g: ScreenProps['g']; p:
       <div className="kv">
         <span>Wage</span>
         <b>{formatWage(g, p.wage)}</b>
+      </div>
+      <div className="kv">
+        <span>Market value</span>
+        <b>{formatMoney(g, playerValue(p))}</b>
       </div>
       <div className="kv">
         <span>Years left</span>

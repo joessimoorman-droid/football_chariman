@@ -349,3 +349,37 @@ tr.zone-relegation .pos { border-left-color: var(--bad); }
 .bands { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
 .pot-pill { font-size: 0.72rem; font-weight: 700; color: #475569; background: #e2e8f0; border-radius: 8px; padding: 2px 6px; white-space: nowrap; }
 .tag.listed { background: #fef3c7; color: #92400e; }
+/* Squad views */
+.segmented.compact button { padding: 8px 2px; min-height: 40px; font-size: 0.82rem; justify-content: center; }
+.good-text { color: var(--good); }
+.bad-text { color: var(--bad); }
+.bid-line { font-size: 0.78rem; font-weight: 800; color: #92400e; background: #fef3c7; border-radius: 6px; padding: 2px 6px; align-self: flex-start; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pr-right { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+.pr-right.money { flex-direction: column; align-items: flex-end; gap: 0; }
+.pr-right.money b { font-size: 0.95rem; }
+.delta { font-weight: 900; font-size: 1rem; min-width: 34px; text-align: right; color: var(--muted); }
+.delta.up { color: var(--good); }
+.delta.down { color: var(--bad); }
+.mood-tag { flex-shrink: 0; font-size: 0.75rem; font-weight: 800; padding: 4px 8px; border-radius: 8px; background: #e2e8f0; color: #334155; }
+.mood-tag.good { background: #dcfce7; color: var(--good); }
+.mood-tag.bad { background: #fee2e2; color: var(--bad); }
+.pitch { background: #2f7d3a; background-image: repeating-linear-gradient(180deg, rgba(255,255,255,0.05) 0 40px, transparent 40px 80px); border: 3px solid rgba(255,255,255,0.6); border-radius: 16px; padding: 12px 4px; display: flex; flex-direction: column; gap: 12px; }
+.pitch-row { display: flex; justify-content: space-around; gap: 2px; }
+.pitch-spot { flex: 1; max-width: 76px; min-width: 0; background: transparent; border: 0; color: #fff; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 2px; border-radius: 10px; }
+.pitch-spot.weak .rating-pill { box-shadow: 0 0 0 3px var(--bad); }
+.ps-name { font-size: 0.74rem; font-weight: 800; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-shadow: 0 1px 2px rgba(0,0,0,0.4); }
+.ps-slot { font-size: 0.66rem; font-weight: 700; opacity: 0.85; white-space: nowrap; }
+
+/* Home: season progress */
+.season-track { position: relative; height: 12px; background: #e2e8f0; border-radius: 6px; overflow: hidden; margin: 8px 0 6px; }
+.season-track .window { position: absolute; top: 0; bottom: 0; background: #bbf7d0; }
+.season-track .done { position: absolute; top: 0; bottom: 0; left: 0; background: var(--kit1); opacity: 0.7; }
+.window-badge { display: inline-block; font-size: 0.78rem; font-weight: 900; padding: 4px 10px; border-radius: 999px; }
+.window-badge.open { background: #dcfce7; color: var(--good); }
+.window-badge.closed { background: #e2e8f0; color: #475569; }
+.legend-dot { display: inline-block; width: 10px; height: 10px; border-radius: 3px; background: #bbf7d0; margin-right: 4px; vertical-align: -1px; }
+
+/* Match: keep Play / Skip in view */
+.match-actions.sticky { position: sticky; bottom: 0; margin: 0 -12px calc(-24px - env(safe-area-inset-bottom)); padding: 10px 12px calc(12px + env(safe-area-inset-bottom)); background: var(--bg); box-shadow: 0 -4px 12px rgba(15,23,42,0.08); flex-direction: row; z-index: 2; }
+.match-actions.sticky > .btn { flex: 1; }
+.row-between { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
