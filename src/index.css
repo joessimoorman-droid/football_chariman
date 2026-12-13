@@ -59,6 +59,22 @@ input, select { font: inherit; }
 .btn.continue { font-size: 1.2rem; min-height: 64px; }
 .icon-btn { border: 0; background: transparent; font-size: 1.3rem; min-width: 44px; min-height: 44px; border-radius: 12px; }
 
+/* Club events */
+.event-card { border: 3px solid var(--kit1); box-shadow: 0 6px 18px rgba(15,23,42,0.12); }
+.event-card.done { border-width: 0 0 0 6px; border-color: #cbd5e1; box-shadow: none; }
+.event-card.done.good { border-color: var(--good); }
+.event-card.done.bad { border-color: var(--bad); }
+.event-kicker { font-size: 0.72rem; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
+.event-title { font-weight: 900; font-size: 1.2rem; margin-top: 2px; line-height: 1.25; }
+.event-body { margin: 6px 0 12px; line-height: 1.45; color: #334155; }
+.event-choices { display: grid; gap: 8px; }
+.event-choice { display: flex; flex-direction: column; align-items: flex-start; text-align: left; width: 100%; gap: 2px; padding: 10px 14px; }
+.event-choice-label { font-weight: 800; }
+.event-choice-hint { font-size: 0.82rem; font-weight: 500; color: var(--muted); }
+.event-effects { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.event-effects .tag { margin-left: 0; }
+@media (min-width: 700px) { .event-choices { grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); } }
+
 /* Cards */
 .card { background: var(--card); border-radius: var(--radius); padding: 16px; box-shadow: 0 1px 0 rgba(15,23,42,0.05); }
 .card.tappable { cursor: pointer; }

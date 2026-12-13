@@ -82,7 +82,8 @@ describe('loaning players out', () => {
   it('keeps loanees out of bids and safe from AI squad clear-outs over the summer', () => {
     const s = newGame(9);
     playToSeasonEnd(s);
-    const p = mine(s).sort((a, b) => a.rating - b.rating)[0];
+    // The weakest player that a league club wants on loan.
+    const p = mine(s).sort((a, b) => a.rating - b.rating).find((x) => loanOffers(s, x).some((o) => o.clubId > 0))!;
     p.contractYears = 3;
     const host = loanOffers(s, p).find((o) => o.clubId > 0)!;
     expect(loanOut(s, p.id, host, loanLengths(s).find((l) => l.id === 'full')!)).toBeNull();
