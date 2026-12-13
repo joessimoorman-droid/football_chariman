@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { formatMoney, playerClub, playerGroup } from '../game/engine';
 import type { GameState } from '../game/types';
-import { Badge, textOn } from './common';
+import { Badge, Card, textOn } from './common';
 import { ClubScreen } from './screens/ClubScreen';
 import { FinancesScreen } from './screens/FinancesScreen';
 import { HomeScreen } from './screens/HomeScreen';
@@ -55,12 +55,13 @@ export function GameShell({ g, update, onExit }: ScreenProps & { onExit: () => v
       </header>
 
       <main className="content">
-        {tab === 'home' && <HomeScreen g={g} update={update} goTo={setTab} />}
-        {tab === 'squad' && <SquadScreen g={g} update={update} />}
-        {tab === 'transfers' && <TransfersScreen g={g} update={update} />}
-        {tab === 'league' && <LeagueScreen g={g} update={update} />}
-        {tab === 'club' && <ClubScreen g={g} update={update} />}
-        {tab === 'finances' && <FinancesScreen g={g} update={update} />}
+        {g.career && <CareerOver g={g} onExit={onExit} />}
+        {!g.career && tab === 'home' && <HomeScreen g={g} update={update} goTo={setTab} />}
+        {!g.career && tab === 'squad' && <SquadScreen g={g} update={update} />}
+        {!g.career && tab === 'transfers' && <TransfersScreen g={g} update={update} />}
+        {!g.career && tab === 'league' && <LeagueScreen g={g} update={update} />}
+        {!g.career && tab === 'club' && <ClubScreen g={g} update={update} />}
+        {!g.career && tab === 'finances' && <FinancesScreen g={g} update={update} />}
       </main>
 
       <nav className="tabbar six">
@@ -72,6 +73,47 @@ export function GameShell({ g, update, onExit }: ScreenProps & { onExit: () => v
           </button>
         ))}
       </nav>
+    </div>
+  );
+}
+
+function CareerOver({ g, onExit }: { g: GameState; onExit: () => void }) {
+  const c = g.career!;
+  const club = playerClub(g);
+  return (
+    <div className="stack career">
+      <Card>
+        <Badge badge={club.badge} kit={club.kit} size={72} />
+        <h2>Your time at {club.name} is over</h2>
+        <p className="muted">
+          {g.chairmanName} stepped down after {c.seasons} season{c.seasons === 1 ? '' : 's'} ({c.startSeason}–{c.endSeason}).
+        </p>
+      </Card>
+      <Card title="Career">
+        <div className="kv">
+          <span>Promotions</span>
+          <b>{c.promotions}</b>
+        </div>
+        <div className="kv">
+          <span>Relegations</span>
+          <b>{c.relegations}</b>
+        </div>
+        <div className="kv">
+          <span>Highest level</span>
+          <b>Tier {c.bestTier}</b>
+        </div>
+        <div className="kv">
+          <span>Titles</span>
+          <b>{c.titles.length ? c.titles.join(', ') : 'None'}</b>
+        </div>
+        <div className="kv">
+          <span>Biggest signings</span>
+          <b>{c.bestSignings.length ? c.bestSignings.join(', ') : 'None'}</b>
+        </div>
+      </Card>
+      <button className="btn primary big" onClick={onExit}>
+        Back to the menu
+      </button>
     </div>
   );
 }

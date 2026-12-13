@@ -52,6 +52,8 @@ export interface Player {
   abroadTier?: number;
   /** Scouting region: a nation id or 'RoW'. */
   region: string;
+  /** In the player club's youth academy rather than the first team. */
+  academy?: boolean;
   /** 0-1, fixes where the true rating sits inside a scouting band. */
   bandSeed: number;
   /** Starts the player expects out of the club's league matches, as a share 0-1. */
@@ -68,6 +70,9 @@ export interface Manager {
   formation: FormationId;
   personality: Personality;
   wage: number;
+  /** 1-5: ambitious managers want bigger jobs. */
+  ambition: number;
+  contractYears: number;
 }
 
 export type FormationId = '4-4-2' | '4-3-3' | '4-2-3-1' | '3-5-2' | '5-3-2';
@@ -287,6 +292,68 @@ export interface TransferRecord {
   direction: 'in' | 'out';
 }
 
+export type StandName = 'North' | 'East' | 'South' | 'West';
+
+export interface Stand {
+  name: StandName;
+  level: number; // 0-9 capacity level
+  seated: boolean;
+  roof: boolean;
+}
+
+export type ProjectKind = 'capacity' | 'seats' | 'roof' | 'pitch' | 'kiosks' | 'shop' | 'vip' | 'training' | 'academy';
+
+export interface Project {
+  id: number;
+  kind: ProjectKind;
+  stand?: number; // index into stands for stand works
+  weeksLeft: number;
+  totalWeeks: number;
+  cost: number;
+}
+
+export interface Stadium {
+  name: string;
+  stands: Stand[];
+  pitch: number; // 1-5
+  kiosks: number; // 0-3
+  shop: number; // 0-3
+  vip: number; // 0-3
+  projects: Project[];
+}
+
+export type SponsorSlot = 'Main shirt' | 'Sleeve' | 'Kit supplier' | 'Stadium name' | 'Pitch-side boards';
+
+export interface SponsorDeal {
+  id: number;
+  slot: SponsorSlot;
+  company: string;
+  perWeek: number;
+  seasons: number; // seasons left, counting the current one
+  /** Extra share of the yearly value paid on promotion. */
+  promotionBonusPct?: number;
+}
+
+export interface Loan {
+  id: number;
+  principal: number;
+  weeklyPayment: number;
+  weeksLeft: number;
+  ratePct: number;
+}
+
+export interface CareerSummary {
+  reason: 'resigned';
+  seasons: number;
+  startSeason: number;
+  endSeason: number;
+  titles: string[];
+  promotions: number;
+  relegations: number;
+  bestTier: number;
+  bestSignings: string[];
+}
+
 export interface GameState {
   version: number;
   slot: number;
@@ -321,6 +388,24 @@ export interface GameState {
   transferLog: TransferRecord[];
   /** Consecutive weeks spent overdrawn; long runs bring a transfer embargo. */
   overdraftWeeks: number;
+  stadium: Stadium;
+  sponsors: SponsorDeal[];
+  sponsorOffers: SponsorDeal[];
+  loans: Loan[];
+  /** Managers without a club, available to hire. */
+  freeManagers: number[];
+  /** 0-100: how the manager feels about the chairman. */
+  managerRelation: number;
+  /** Wishlist positions at the start of the current window, to judge whether you listened. */
+  windowWishes: string[];
+  /** Week number (absolute) before which the board will not ask again. */
+  resignCooldown: number;
+  /** season*100+week when the current manager was appointed; protects against early poaching. */
+  managerSince?: number;
+  resignRequest: boolean;
+  career: CareerSummary | null;
+  trophies: string[];
+  startSeason: number;
 }
 
 export type ObjectiveLevel = 0 | 1 | 2 | 3 | 4; // avoid relegation .. promotion

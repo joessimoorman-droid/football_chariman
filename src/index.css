@@ -331,3 +331,16 @@ tr.zone-relegation .pos { border-left-color: var(--bad); }
 .badge-dot { position: absolute; top: 8px; right: 50%; margin-right: -20px; background: var(--bad); color: #fff; border-radius: 999px; font-size: 0.65rem; min-width: 18px; height: 18px; line-height: 18px; padding: 0 4px; }
 .tabbar button { position: relative; }
 .tag.good { background: #dcfce7; color: var(--good); }
+
+/* stadium, academy, managers */
+.stands { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 10px 0; }
+.stand { background: #f1f5f9; border-radius: 12px; padding: 10px; border: 2px solid transparent; }
+.stand.busy { border-color: var(--warn); background: #fef9c3; }
+.stand-name { font-weight: 800; }
+.stand-cap { font-size: 1.3rem; font-weight: 800; }
+.stand-tags { font-size: 0.78rem; opacity: 0.75; }
+.player-row.as-div { cursor: default; }
+.row-actions { display: flex; gap: 8px; margin-top: 6px; }
+.staff-row.dim { opacity: 0.55; }
+.btn:disabled { opacity: 0.45; }
+.career { text-align: center; }

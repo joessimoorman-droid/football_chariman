@@ -1,3 +1,4 @@
+import { stadiumCapacity, stadiumFor } from './stadium';
 import { managerWageFor, SETUP, TIER_QUALITY, TIER_SPREAD } from './config';
 import { TYPICAL_FANBASE } from './finance';
 import { NATIONS, groupLabel } from './nations';
@@ -103,6 +104,8 @@ export function createManager(rng: Rng, id: number, nation: NationId, quality: n
     formation: rng.pick(FORMATION_IDS),
     personality: rng.pick(PERSONALITIES),
     wage: managerWageFor(q),
+    ambition: rng.int(1, 5),
+    contractYears: rng.int(1, 3),
   };
 }
 
@@ -224,7 +227,21 @@ export function createWorld(opts: NewGameOptions): GameState {
     incomingBids: [],
     transferLog: [],
     overdraftWeeks: 0,
+    stadium: stadiumFor(playerClub.stadiumCapacity, playerClub.town),
+    sponsors: [],
+    sponsorOffers: [],
+    loans: [],
+    freeManagers: [],
+    managerRelation: 65,
+    windowWishes: [],
+    resignCooldown: 0,
+    resignRequest: false,
+    career: null,
+    trophies: [],
+    startSeason: 2026,
+    managerSince: 202600,
   };
+  playerClub.stadiumCapacity = stadiumCapacity(state.stadium);
   initTransferSystems(state, rng);
   state.rngState = rng.state;
   return state;

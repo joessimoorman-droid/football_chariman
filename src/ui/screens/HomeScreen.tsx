@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import {
-  boardMood, nextPlayerFixture, objectiveLabel, ordinal, playerClub, playerFixtureThisWeek, playerGroup, playWeek, type WeekReport,
+  boardMood, nextPlayerFixture, objectiveLabel, ordinal, playerClub, playerFixtureThisWeek, playerGroup, playWeek, refuseResignation, resign,
+  type WeekReport,
 } from '../../game/engine';
 import { computeTable } from '../../game/league';
 import type { Fixture } from '../../game/types';
@@ -62,10 +63,51 @@ export function HomeScreen({ g, update, goTo }: ScreenProps & { goTo: (t: Tab) =
         </Card>
       )}
 
-      {g.phase === 'season' && (
+      {g.resignRequest && (
+        <Card style={{ borderLeft: '6px solid var(--bad)' }}>
+          <b>The board asks you to resign</b>
+          <div className="muted small">Board trust is {g.boardTrust} and fan mood is {Math.round(club.fanMood)}. Step down now, or refuse and fight on. If things don't improve they will ask again.</div>
+          <div className="row-actions">
+            <button
+              className="btn small primary"
+              onClick={() => {
+                refuseResignation(g);
+                update();
+              }}
+            >
+              Refuse
+            </button>
+            <button
+              className="btn small danger"
+              onClick={() => {
+                resign(g);
+                update();
+              }}
+            >
+              Resign
+            </button>
+          </div>
+        </Card>
+      )}
+
+      {g.phase === 'season' && !g.resignRequest && (
         <button className="btn primary big continue" onClick={onContinue}>
           {thisWeek ? 'Continue to match ▸' : preseason ? 'Continue pre-season ▸' : 'Continue to next week ▸'}
         </button>
+      )}
+
+      {g.managers[club.managerId].name.endsWith('(caretaker)') && (
+        <Card onClick={() => goTo('club')} style={{ borderLeft: '6px solid var(--bad)' }}>
+          <b>A caretaker is in charge</b>
+          <div className="muted small">Appoint a new manager under Club → People.</div>
+        </Card>
+      )}
+
+      {g.sponsorOffers.length > 0 && (
+        <Card onClick={() => goTo('club')} style={{ borderLeft: '6px solid var(--good)' }}>
+          <b>Sponsor offers waiting</b>
+          <div className="muted small">{new Set(g.sponsorOffers.map((o) => o.slot)).size} slots have offers. Sign them under Club → Sponsors.</div>
+        </Card>
       )}
 
       {g.incomingBids.length > 0 && (

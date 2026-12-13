@@ -1,25 +1,25 @@
 import { FINANCE } from './config';
 import { NATIONS } from './nations';
-import type { Club, NationId } from './types';
+import type { Club, GameState, NationId } from './types';
 
 export const TYPICAL_FANBASE = [0, 45_000, 18_000, 8_000, 3_500, 1_400];
 
-export const INCOME_KEYS = ['Matchday tickets', 'Season tickets', 'Food and drink', 'Merchandise', 'Sponsors', 'TV money', 'Prize money', 'Player sales'] as const;
-export const SPEND_KEYS = ['Player wages', 'Manager wage', 'Staff wages', 'Scouting', 'Club running costs', 'Stadium upkeep', 'Transfer fees', 'Signing fees', 'Interest'] as const;
+export const INCOME_KEYS = ['Matchday tickets', 'Season tickets', 'Food and drink', 'Merchandise', 'Sponsors', 'TV money', 'VIP boxes', 'Prize money', 'Player sales', 'Compensation', 'Loans received'] as const;
+export const SPEND_KEYS = ['Player wages', 'Manager wage', 'Staff wages', 'Scouting', 'Club running costs', 'Stadium upkeep', 'Construction', 'Transfer fees', 'Signing fees', 'Manager payouts', 'Loan repayments', 'Interest'] as const;
 
 export function defaultTicketPrice(tier: number): number {
   return FINANCE.ticketPrice[tier];
 }
 
 /** Expected crowd for a home match. */
-export function expectedAttendance(home: Club, tier: number, opponentReputation: number, price: number, formPoints = 0.5): number {
+export function expectedAttendance(home: Club, tier: number, opponentReputation: number, price: number, formPoints = 0.5, demand = 1): number {
   const ref = defaultTicketPrice(tier) * (0.75 + home.reputation / 200);
   const priceFactor = Math.max(0.15, Math.min(1.6, Math.pow(ref / Math.max(1, price), 1.3)));
   const mood = 0.3 + 0.55 * (home.fanMood / 100);
   const opp = 0.85 + opponentReputation / 300;
   const form = 0.9 + 0.2 * formPoints;
-  const demand = home.fanbase * mood * priceFactor * opp * form + 150;
-  return Math.round(Math.min(home.stadiumCapacity, demand));
+  const wanted = home.fanbase * mood * priceFactor * opp * form * demand + 150;
+  return Math.round(Math.min(home.stadiumCapacity, wanted));
 }
 
 export function seasonTicketHolders(club: Club): number {
@@ -52,4 +52,15 @@ export function addMoney(club: Club, key: string, amount: number): void {
   club.finances.balance += amount;
   club.finances.season[key] = (club.finances.season[key] ?? 0) + amount;
   club.finances.lastWeek[key] = (club.finances.lastWeek[key] ?? 0) + amount;
+}
+
+export function formatMoney(state: GameState, n: number): string {
+  const sign = n < 0 ? '-' : '';
+  const a = Math.abs(n);
+  let s: string;
+  if (a >= 1_000_000) s = (a / 1_000_000).toFixed(a >= 10_000_000 ? 1 : 2).replace(/\.?0+$/, '') + 'm';
+  else if (a >= 10_000) s = Math.round(a / 1000) + 'k';
+  else if (a >= 1000) s = (a / 1000).toFixed(1).replace(/\.0$/, '') + 'k';
+  else s = String(Math.round(a));
+  return `${sign}${state.settings.currency}${s}`;
 }

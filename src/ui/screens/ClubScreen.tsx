@@ -2,11 +2,47 @@ import { useState } from 'react';
 import { formatMoney, nextPlayerFixture, playerClub, playerGroup } from '../../game/engine';
 import { defaultTicketPrice, expectedAttendance, seasonTicketHolders } from '../../game/finance';
 import type { Currency, WagePeriod } from '../../game/types';
-import { Bar, Card, Stat } from '../common';
+import { Bar, Card } from '../common';
 import type { ScreenProps } from '../GameShell';
+import { ManagerCard } from './ManagerCard';
+import { SponsorsCard } from './SponsorsCard';
+import { StadiumCard } from './StadiumCard';
 import { StaffCard } from './StaffCard';
 
+type Section = 'stadium' | 'sponsors' | 'people' | 'more';
+const SECTIONS: { id: Section; label: string }[] = [
+  { id: 'stadium', label: 'Stadium' },
+  { id: 'sponsors', label: 'Sponsors' },
+  { id: 'people', label: 'People' },
+  { id: 'more', label: 'Tickets' },
+];
+
 export function ClubScreen({ g, update }: ScreenProps) {
+  const [section, setSection] = useState<Section>('stadium');
+  return (
+    <div className="stack">
+      <div className="segmented">
+        {SECTIONS.map((x) => (
+          <button key={x.id} className={section === x.id ? 'on' : ''} onClick={() => setSection(x.id)}>
+            {x.label}
+            {x.id === 'sponsors' && g.sponsorOffers.length > 0 && <small>offers</small>}
+          </button>
+        ))}
+      </div>
+      {section === 'stadium' && <StadiumCard g={g} update={update} />}
+      {section === 'sponsors' && <SponsorsCard g={g} update={update} />}
+      {section === 'people' && (
+        <>
+          <ManagerCard g={g} update={update} />
+          <StaffCard g={g} update={update} />
+        </>
+      )}
+      {section === 'more' && <TicketsAndSettings g={g} update={update} />}
+    </div>
+  );
+}
+
+function TicketsAndSettings({ g, update }: ScreenProps) {
   const club = playerClub(g);
   const group = playerGroup(g);
   const [price, setPrice] = useState(club.finances.ticketPrice);
@@ -27,15 +63,6 @@ export function ClubScreen({ g, update }: ScreenProps) {
 
   return (
     <div className="stack">
-      <Card title="Stadium">
-        <div className="grid-3">
-          <Stat label="capacity" value={club.stadiumCapacity.toLocaleString()} />
-          <Stat label="season tickets" value={holders.toLocaleString()} />
-          <Stat label="fanbase" value={club.fanbase.toLocaleString()} />
-        </div>
-        <p className="muted small">Stand upgrades, kiosks, the club shop and VIP boxes arrive in a later update.</p>
-      </Card>
-
       <Card title="Matchday ticket price">
         <div className="price-row">
           <button className="step-btn" onClick={() => savePrice(Math.max(1, price - 1))} aria-label="Lower price">
@@ -74,20 +101,6 @@ export function ClubScreen({ g, update }: ScreenProps) {
           <span>Fan mood</span>
           <Bar value={club.fanMood} />
         </div>
-      </Card>
-
-      <StaffCard g={g} update={update} />
-
-      <Card title="Facilities">
-        <div className="meter-row">
-          <span>Training ground {club.trainingGround}/10</span>
-          <Bar value={club.trainingGround} max={10} color="var(--kit1)" />
-        </div>
-        <div className="meter-row">
-          <span>Academy {club.academy}/10</span>
-          <Bar value={club.academy} max={10} color="var(--kit1)" />
-        </div>
-        <p className="muted small">Training helps players grow each month. The academy sets the quality of the youth intake each summer.</p>
       </Card>
 
       <Card title="Settings">

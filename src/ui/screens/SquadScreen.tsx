@@ -13,6 +13,7 @@ import { releaseCost, releasePlayer } from '../../game/transfers';
 import { formatMoney } from '../../game/engine';
 import { Negotiation } from '../transfers/Negotiation';
 import type { ScreenProps } from '../GameShell';
+import { academyOf, academyPlaces, ACADEMY_LEAVE_AGE, intakeWeek, promoteToFirstTeam, releaseFromAcademy } from '../../game/academy';
 
 const LINES: { id: Line; label: string }[] = [
   { id: 'GK', label: 'Goalkeepers' },
@@ -26,6 +27,7 @@ export function SquadScreen({ g, update }: ScreenProps) {
   const manager = g.managers[club.managerId];
   const squad = squadOf(g, club.id).sort((a, b) => b.rating - a.rating);
   const [selected, setSelected] = useState<Player | null>(null);
+  const [view, setView] = useState<'first' | 'academy'>('first');
   const chem = Math.round(teamChemistry(squad, squad, manager));
   const wageBill = squad.reduce((s, p) => s + p.wage, 0);
 
@@ -43,6 +45,18 @@ export function SquadScreen({ g, update }: ScreenProps) {
         <div className="muted small">The manager picks the team and formation for every match.</div>
       </Card>
 
+      <div className="segmented">
+        <button className={view === 'first' ? 'on' : ''} onClick={() => setView('first')}>
+          First team <small>{squad.length}</small>
+        </button>
+        <button className={view === 'academy' ? 'on' : ''} onClick={() => setView('academy')}>
+          Academy <small>{academyOf(g).length}</small>
+        </button>
+      </div>
+
+      {view === 'academy' && <AcademyView g={g} update={update} />}
+
+      {view === 'first' && <>
       <div className="grid-3">
         <Card>
           <div className="big-number">{squad.length}</div>
@@ -84,6 +98,7 @@ export function SquadScreen({ g, update }: ScreenProps) {
           </div>
         );
       })}
+      </>}
 
       {selected && <PlayerSheet g={g} p={selected} squad={squad} update={update} onClose={() => setSelected(null)} />}
     </div>
@@ -219,5 +234,69 @@ function PlayerSheet({ g, p, squad, update, onClose }: { g: ScreenProps['g']; p:
         </div>
       )}
     </Sheet>
+  );
+}
+
+function AcademyView({ g, update }: ScreenProps) {
+  const club = playerClub(g);
+  const kids = academyOf(g).sort((a, b) => b.potential - a.potential);
+  const [msg, setMsg] = useState<string | null>(null);
+  const weeksToIntake = intakeWeek(g) - g.week;
+  return (
+    <>
+      <Card title={`Youth academy, level ${club.academy}/10`}>
+        <div className="kv">
+          <span>Places</span>
+          <b>
+            {kids.length} / {academyPlaces(club.academy)}
+          </b>
+        </div>
+        <div className="kv">
+          <span>Next intake</span>
+          <b>{g.phase !== 'season' || weeksToIntake < 0 ? 'next season' : weeksToIntake === 0 ? 'this week' : `in ${weeksToIntake} week${weeksToIntake === 1 ? '' : 's'}`}</b>
+        </div>
+        <p className="muted small">
+          Youngsters train and grow here without counting towards the squad. Promote the best to the first team; anyone still here at {ACADEMY_LEAVE_AGE} leaves. A better academy
+          brings more and better kids. Upgrade it under Club → Stadium.
+        </p>
+      </Card>
+      {msg && <div className="talk-msg">{msg}</div>}
+      {kids.length === 0 && <p className="muted small">The academy is empty until the next intake.</p>}
+      {kids.map((p) => (
+        <div key={p.id} className="player-row as-div">
+          <Avatar text={initials(p)} kit={club.kit} size={40} />
+          <div className="pr-main">
+            <div className="pr-name">
+              {p.firstName} {p.lastName}
+            </div>
+            <div className="pr-sub">
+              {p.positions.join(' · ')} · {p.age} · potential {potentialText(band(g, p))}
+            </div>
+            <div className="row-actions">
+              <button
+                className="btn small primary"
+                onClick={() => {
+                  setMsg(promoteToFirstTeam(g, p.id) ?? `${p.firstName} ${p.lastName} joins the first team.`);
+                  update();
+                }}
+              >
+                Promote
+              </button>
+              <button
+                className="btn small ghost"
+                onClick={() => {
+                  releaseFromAcademy(g, p.id);
+                  setMsg(`${p.firstName} ${p.lastName} has been released.`);
+                  update();
+                }}
+              >
+                Release
+              </button>
+            </div>
+          </div>
+          <RatingPill value={p.rating} />
+        </div>
+      ))}
+    </>
   );
 }
