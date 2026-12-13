@@ -97,16 +97,18 @@ export function SquadScreen({ g, update }: ScreenProps) {
         </Card>
       </div>
 
-      {LINES.map((line) => {
-        const players = squad.filter((p) => lineOf(p.positions[0]) === line.id);
-        if (players.length === 0) return null;
-        return (
-          <div key={line.id} className="stack-tight">
-            <h2 className="section-title">{line.label}</h2>
-            {players.map((p) => row(p, undefined, <Bar value={p.fitness} height={5} />))}
-          </div>
-        );
-      })}
+      <div className="desk-grid">
+        {LINES.map((line) => {
+          const players = squad.filter((p) => lineOf(p.positions[0]) === line.id);
+          if (players.length === 0) return null;
+          return (
+            <div key={line.id} className="stack-tight">
+              <h2 className="section-title">{line.label}</h2>
+              {players.map((p) => row(p, undefined, <Bar value={p.fitness} height={5} />))}
+            </div>
+          );
+        })}
+      </div>
       </>}
 
       {view === 'first' && sub === 'lineup' && <LineupView g={g} squad={squad} row={row} onPick={setSelected} />}
@@ -163,45 +165,49 @@ function LineupView({ g, squad, row, onPick }: { g: GameState; squad: Player[]; 
   const rest = squad.filter((p) => !used.has(p.id));
 
   return (
-    <>
-      <Card>
-        <div className="kv">
-          <span>Formation</span>
-          <b>{manager.formation}</b>
-        </div>
-        <div className="kv">
-          <span>Average rating of the XI</span>
-          <b>{Math.round(avg)}</b>
-        </div>
-        <div className="muted small">
-          Weakest spots: {weakest.map((e) => `${e.slot} ${Math.round(effectiveRating(e.p, e.slot))}`).join(', ')}. The team the manager would pick if the match were today.
-        </div>
-      </Card>
-      <div className="pitch">
-        {rows.map((r, ri) => (
-          <div key={ri} className="pitch-row">
-            {r.map((e) => {
-              const out = !e.p.positions.includes(e.slot);
-              return (
-                <button key={e.i} className={`pitch-spot ${weakIds.has(e.i) ? 'weak' : ''}`} onClick={() => onPick(e.p)}>
-                  <RatingPill value={out ? effectiveRating(e.p, e.slot) : e.p.rating} />
-                  <span className="ps-name">{shortPlayerName(e.p)}</span>
-                  <span className="ps-slot">
-                    {e.slot}
-                    {out && ' (out of pos.)'}
-                  </span>
-                </button>
-              );
-            })}
+    <div className="lineup-layout">
+      <div className="lineup-pitch">
+        <Card>
+          <div className="kv">
+            <span>Formation</span>
+            <b>{manager.formation}</b>
           </div>
-        ))}
+          <div className="kv">
+            <span>Average rating of the XI</span>
+            <b>{Math.round(avg)}</b>
+          </div>
+          <div className="muted small">
+            Weakest spots: {weakest.map((e) => `${e.slot} ${Math.round(effectiveRating(e.p, e.slot))}`).join(', ')}. The team the manager would pick if the match were today.
+          </div>
+        </Card>
+        <div className="pitch">
+          {rows.map((r, ri) => (
+            <div key={ri} className="pitch-row">
+              {r.map((e) => {
+                const out = !e.p.positions.includes(e.slot);
+                return (
+                  <button key={e.i} className={`pitch-spot ${weakIds.has(e.i) ? 'weak' : ''}`} onClick={() => onPick(e.p)}>
+                    <RatingPill value={out ? effectiveRating(e.p, e.slot) : e.p.rating} />
+                    <span className="ps-name">{shortPlayerName(e.p)}</span>
+                    <span className="ps-slot">
+                      {e.slot}
+                      {out && ' (out of pos.)'}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          ))}
+        </div>
+        <div className="muted small">Ratings in red outline are the three weakest spots. Out-of-position players show the rating they bring to that slot.</div>
       </div>
-      <div className="muted small">Ratings in red outline are the three weakest spots. Out-of-position players show the rating they bring to that slot.</div>
-      {lineup.bench.length > 0 && <h2 className="section-title">Bench</h2>}
-      {lineup.bench.map((id) => row(g.players[id]))}
-      {rest.length > 0 && <h2 className="section-title">Not in the matchday squad</h2>}
-      {rest.map((p) => row(p, undefined, !isAvailable(p) ? undefined : <div className="pr-sub">Left out by the manager</div>))}
-    </>
+      <div className="lineup-lists">
+        {lineup.bench.length > 0 && <h2 className="section-title">Bench</h2>}
+        {lineup.bench.map((id) => row(g.players[id]))}
+        {rest.length > 0 && <h2 className="section-title">Not in the matchday squad</h2>}
+        {rest.map((p) => row(p, undefined, !isAvailable(p) ? undefined : <div className="pr-sub">Left out by the manager</div>))}
+      </div>
+    </div>
   );
 }
 
@@ -222,18 +228,20 @@ function ProgressView({ squad, row }: { squad: Player[]; row: RowFn }) {
         </Card>
       </div>
       <div className="muted small">Rating now compared with the start of the season. Players develop once a month in training.</div>
-      {sorted.map((p) =>
-        row(
-          p,
-          <div className="pr-right">
-            <Change n={ratingChange(p)} />
-            <RatingPill value={p.rating} />
-          </div>,
-          <div className="pr-sub">
-            Started the season at {Math.round(p.seasonStartRating ?? p.rating)}
-          </div>,
-        ),
-      )}
+      <div className="desk-grid rows">
+        {sorted.map((p) =>
+          row(
+            p,
+            <div className="pr-right">
+              <Change n={ratingChange(p)} />
+              <RatingPill value={p.rating} />
+            </div>,
+            <div className="pr-sub">
+              Started the season at {Math.round(p.seasonStartRating ?? p.rating)}
+            </div>,
+          ),
+        )}
+      </div>
     </>
   );
 }
@@ -256,18 +264,20 @@ function MoneyView({ g, squad, row }: { g: GameState; squad: Player[]; row: RowF
         </Card>
       </div>
       <div className="muted small">Sorted by contract length, expiring first. Value is a rough market value; clubs ask more for key players.</div>
-      {sorted.map((p) =>
-        row(
-          p,
-          <div className="pr-right money">
-            <b>{formatMoney(g, playerValue(p))}</b>
-            <span className="muted small">value</span>
-          </div>,
-          <div className="pr-sub">
-            {formatWage(g, p.wage)} · <span className={p.contractYears <= 1 ? 'bad-text' : ''}>{years(p.contractYears)}</span>
-          </div>,
-        ),
-      )}
+      <div className="desk-grid rows">
+        {sorted.map((p) =>
+          row(
+            p,
+            <div className="pr-right money">
+              <b>{formatMoney(g, playerValue(p))}</b>
+              <span className="muted small">value</span>
+            </div>,
+            <div className="pr-sub">
+              {formatWage(g, p.wage)} · <span className={p.contractYears <= 1 ? 'bad-text' : ''}>{years(p.contractYears)}</span>
+            </div>,
+          ),
+        )}
+      </div>
     </>
   );
 }
@@ -290,17 +300,19 @@ function MoodView({ g, squad, row }: { g: GameState; squad: Player[]; row: RowFn
         </Card>
       </div>
       <div className="muted small">Least happy first. Tap a player to see everything that affects them.</div>
-      {sorted.map((p) => {
-        const mood = moodOf(p);
-        return row(
-          p,
-          <span className={`mood-tag ${mood === 'Happy' ? 'good' : mood === 'Content' ? '' : 'bad'}`}>{mood}</span>,
-          <>
-            <div className="pr-sub">{moodReason(p, squad, manager)}</div>
-            <Bar value={p.morale} height={5} />
-          </>,
-        );
-      })}
+      <div className="desk-grid rows">
+        {sorted.map((p) => {
+          const mood = moodOf(p);
+          return row(
+            p,
+            <span className={`mood-tag ${mood === 'Happy' ? 'good' : mood === 'Content' ? '' : 'bad'}`}>{mood}</span>,
+            <>
+              <div className="pr-sub">{moodReason(p, squad, manager)}</div>
+              <Bar value={p.morale} height={5} />
+            </>,
+          );
+        })}
+      </div>
     </>
   );
 }
@@ -480,41 +492,43 @@ function AcademyView({ g, update }: ScreenProps) {
       </Card>
       {msg && <div className="talk-msg">{msg}</div>}
       {kids.length === 0 && <p className="muted small">The academy is empty until the next intake.</p>}
-      {kids.map((p) => (
-        <div key={p.id} className="player-row as-div">
-          <Avatar text={initials(p)} kit={club.kit} size={40} />
-          <div className="pr-main">
-            <div className="pr-name">
-              {p.firstName} {p.lastName}
+      <div className="desk-grid rows">
+        {kids.map((p) => (
+          <div key={p.id} className="player-row as-div">
+            <Avatar text={initials(p)} kit={club.kit} size={40} />
+            <div className="pr-main">
+              <div className="pr-name">
+                {p.firstName} {p.lastName}
+              </div>
+              <div className="pr-sub">
+                {p.positions.join(' · ')} · {p.age} · potential {potentialText(band(g, p))}
+              </div>
+              <div className="row-actions">
+                <button
+                  className="btn small primary"
+                  onClick={() => {
+                    setMsg(promoteToFirstTeam(g, p.id) ?? `${p.firstName} ${p.lastName} joins the first team.`);
+                    update();
+                  }}
+                >
+                  Promote
+                </button>
+                <button
+                  className="btn small ghost"
+                  onClick={() => {
+                    releaseFromAcademy(g, p.id);
+                    setMsg(`${p.firstName} ${p.lastName} has been released.`);
+                    update();
+                  }}
+                >
+                  Release
+                </button>
+              </div>
             </div>
-            <div className="pr-sub">
-              {p.positions.join(' · ')} · {p.age} · potential {potentialText(band(g, p))}
-            </div>
-            <div className="row-actions">
-              <button
-                className="btn small primary"
-                onClick={() => {
-                  setMsg(promoteToFirstTeam(g, p.id) ?? `${p.firstName} ${p.lastName} joins the first team.`);
-                  update();
-                }}
-              >
-                Promote
-              </button>
-              <button
-                className="btn small ghost"
-                onClick={() => {
-                  releaseFromAcademy(g, p.id);
-                  setMsg(`${p.firstName} ${p.lastName} has been released.`);
-                  update();
-                }}
-              >
-                Release
-              </button>
-            </div>
+            <RatingPill value={p.rating} />
           </div>
-          <RatingPill value={p.rating} />
-        </div>
-      ))}
+        ))}
+      </div>
     </>
   );
 }

@@ -53,46 +53,48 @@ export function FinancesScreen({ g, update }: ScreenProps) {
         </div>
       </Card>
       {f.balance < 0 && <OverdraftNotice g={g} />}
-      <LoansCard g={g} update={update} />
+      <div className="desk-grid finance-grid">
+        <LoansCard g={g} update={update} />
 
-      <Card title="Money in this season">
-        <Breakdown g={g} data={f.season} keys={INCOME_KEYS} kind="in" />
-      </Card>
-      <Card title="Money out this season">
-        <Breakdown g={g} data={f.season} keys={SPEND_KEYS} kind="out" />
-      </Card>
-      <Card title="Last week">
-        <Breakdown g={g} data={Object.fromEntries(Object.entries(f.lastWeek).filter(([, v]) => v > 0))} keys={INCOME_KEYS} kind="in" />
-        <div style={{ height: 12 }} />
-        <Breakdown g={g} data={Object.fromEntries(Object.entries(f.lastWeek).filter(([, v]) => v < 0))} keys={SPEND_KEYS} kind="out" />
-      </Card>
-
-      {f.history.length > 0 && (
-        <Card title="Past seasons">
-          <table className="league">
-            <thead>
-              <tr>
-                <th className="left">Season</th>
-                <th>In</th>
-                <th>Out</th>
-                <th>Balance</th>
-              </tr>
-            </thead>
-            <tbody>
-              {[...f.history].reverse().map((h) => (
-                <tr key={h.season}>
-                  <td className="left">
-                    {h.season}/{String(h.season + 1).slice(2)}
-                  </td>
-                  <td>{formatMoney(g, h.income)}</td>
-                  <td>{formatMoney(g, h.spend)}</td>
-                  <td>{formatMoney(g, h.balance)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+        <Card title="Money in this season">
+          <Breakdown g={g} data={f.season} keys={INCOME_KEYS} kind="in" />
         </Card>
-      )}
+        <Card title="Money out this season">
+          <Breakdown g={g} data={f.season} keys={SPEND_KEYS} kind="out" />
+        </Card>
+        <Card title="Last week">
+          <Breakdown g={g} data={Object.fromEntries(Object.entries(f.lastWeek).filter(([, v]) => v > 0))} keys={INCOME_KEYS} kind="in" />
+          <div style={{ height: 12 }} />
+          <Breakdown g={g} data={Object.fromEntries(Object.entries(f.lastWeek).filter(([, v]) => v < 0))} keys={SPEND_KEYS} kind="out" />
+        </Card>
+
+        {f.history.length > 0 && (
+          <Card title="Past seasons">
+            <table className="league">
+              <thead>
+                <tr>
+                  <th className="left">Season</th>
+                  <th>In</th>
+                  <th>Out</th>
+                  <th>Balance</th>
+                </tr>
+              </thead>
+              <tbody>
+                {[...f.history].reverse().map((h) => (
+                  <tr key={h.season}>
+                    <td className="left">
+                      {h.season}/{String(h.season + 1).slice(2)}
+                    </td>
+                    <td>{formatMoney(g, h.income)}</td>
+                    <td>{formatMoney(g, h.spend)}</td>
+                    <td>{formatMoney(g, h.balance)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </Card>
+        )}
+      </div>
       <p className="fineprint">Loans, sponsors you negotiate, transfer fees and staff hiring arrive in later updates.</p>
     </div>
   );
