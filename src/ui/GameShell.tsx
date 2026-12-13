@@ -110,9 +110,13 @@ export function GameShell({
         {!g.career && tab === 'finances' && <FinancesScreen g={g} update={update} />}
       </main>
 
-      <nav className="tabbar six">
+      <nav className="tabbar six" aria-label="Sections">
+        <div className="side-brand" aria-hidden="true">
+          <span className="side-logo">FC</span>
+          <span>Football Chairman</span>
+        </div>
         {TABS.map((t) => (
-          <button key={t.id} className={tab === t.id ? 'on' : ''} onClick={() => setTab(t.id)}>
+          <button key={t.id} className={tab === t.id ? 'on' : ''} onClick={() => setTab(t.id)} aria-current={tab === t.id ? 'page' : undefined}>
             <span className="tab-icon">{t.icon}</span>
             <span className="tab-label">{t.label}</span>
             {t.id === 'transfers' && g.incomingBids.length > 0 && <span className="badge-dot">{g.incomingBids.length}</span>}

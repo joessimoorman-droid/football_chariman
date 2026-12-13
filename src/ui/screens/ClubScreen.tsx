@@ -29,15 +29,17 @@ export function ClubScreen({ g, update }: ScreenProps) {
           </button>
         ))}
       </div>
-      {section === 'stadium' && <StadiumCard g={g} update={update} />}
-      {section === 'sponsors' && <SponsorsCard g={g} update={update} />}
-      {section === 'people' && (
-        <>
-          <ManagerCard g={g} update={update} />
-          <StaffCard g={g} update={update} />
-        </>
-      )}
-      {section === 'more' && <TicketsAndSettings g={g} update={update} />}
+      <div className="desk-grid">
+        {section === 'stadium' && <StadiumCard g={g} update={update} />}
+        {section === 'sponsors' && <SponsorsCard g={g} update={update} />}
+        {section === 'people' && (
+          <>
+            <ManagerCard g={g} update={update} />
+            <StaffCard g={g} update={update} />
+          </>
+        )}
+        {section === 'more' && <TicketsAndSettings g={g} update={update} />}
+      </div>
     </div>
   );
 }
@@ -62,7 +64,7 @@ function TicketsAndSettings({ g, update }: ScreenProps) {
   };
 
   return (
-    <div className="stack">
+    <>
       <Card title="Matchday ticket price">
         <div className="price-row">
           <button className="step-btn" onClick={() => savePrice(Math.max(1, price - 1))} aria-label="Lower price">
@@ -139,6 +141,6 @@ function TicketsAndSettings({ g, update }: ScreenProps) {
           </div>
         </div>
       </Card>
-    </div>
+    </>
   );
 }

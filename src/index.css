@@ -393,3 +393,113 @@ tr.zone-relegation .pos { border-left-color: var(--bad); }
 .cloud-tag { display: inline-block; margin-top: 4px; font-size: 0.75rem; font-weight: 800; background: rgba(0,0,0,0.2); border-radius: 999px; padding: 2px 8px; }
 .cloud-tag.warn { background: var(--bad); color: #fff; }
 .save-card.cloud-only { border-style: dashed; }
+
+/* ------------------------------------------------------------------
+   Desktop layout
+   Phones keep the layout above untouched: every wrapper added for the
+   desktop layout is display: contents below 960px, so the page flows
+   exactly as before. Keep 960px in step with DESKTOP_QUERY in useIsDesktop.ts.
+   ------------------------------------------------------------------ */
+.desk-grid, .home-grid, .home-main, .home-side, .lineup-layout, .lineup-pitch, .lineup-lists, .league-layout, .league-main { display: contents; }
+.side-brand, .desktop-only, .wide-col { display: none; }
+
+@media (min-width: 960px) {
+  :root { --sidebar: 232px; }
+  #root { max-width: none; }
+  .title-screen, .setup, .loading { max-width: 620px; margin: 0 auto; }
+  .setup-foot { max-width: 620px; }
+
+  /* Sidebar instead of the bottom tab bar */
+  .shell { padding-bottom: 32px; padding-left: var(--sidebar); }
+  .tabbar, .tabbar.six {
+    top: 0; bottom: 0; right: auto; width: var(--sidebar); max-width: none; margin: 0;
+    display: flex; flex-direction: column; gap: 6px; padding: 18px 14px;
+    background: #0f172a; border-top: 0; border-right: 6px solid var(--kit1);
+  }
+  .side-brand { display: flex; align-items: center; gap: 10px; color: #fff; font-weight: 900; font-size: 1.05rem; padding: 4px 6px 18px; line-height: 1.1; }
+  .side-logo { width: 42px; height: 42px; border-radius: 12px; background: var(--kit1); color: var(--kit1-text); border: 3px solid var(--kit2); display: grid; place-items: center; font-size: 0.95rem; flex-shrink: 0; }
+  .tabbar button {
+    height: 52px; flex-direction: row; justify-content: flex-start; gap: 12px; padding: 0 14px;
+    border-radius: 14px; color: #94a3b8; transition: background 0.1s, color 0.1s, transform 0.06s;
+  }
+  .tabbar button:hover { background: rgba(255,255,255,0.07); color: #fff; }
+  .tabbar button:active { transform: scale(0.98); }
+  .tabbar button.on { background: var(--kit1); color: var(--kit1-text); box-shadow: inset 0 -4px 0 rgba(0,0,0,0.2); }
+  .tab-icon { font-size: 1.35rem; width: 26px; text-align: center; }
+  .tab-label, .tabbar.six .tab-label { font-size: 1rem; }
+  .badge-dot { position: static; margin: 0 0 0 auto; height: 22px; line-height: 22px; min-width: 22px; font-size: 0.75rem; text-align: center; }
+
+  .topbar { padding: 14px 28px; gap: 14px; }
+  .topbar-club { font-size: 1.3rem; }
+  .topbar-sub { font-size: 0.85rem; }
+  .topbar-money { font-size: 1.05rem; padding: 8px 14px; }
+  .content { padding: 24px 28px; max-width: 1240px; margin: 0 auto; }
+  .stack { gap: 16px; }
+
+  /* Generic two-column grids for lists of cards and player rows */
+  .desk-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; align-items: start; }
+  .desk-grid.rows { gap: 8px 12px; align-items: stretch; }
+  .desk-grid > .stack-tight { align-self: start; }
+
+  /* Home: match and club status on the left, news feed on the right */
+  .home-grid { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); gap: 24px; align-items: start; }
+  .home-main, .home-side { display: flex; flex-direction: column; gap: 16px; }
+  .home-side { position: sticky; top: 96px; max-height: calc(100dvh - 120px); overflow-y: auto; padding-right: 4px; gap: 10px; }
+  .home-side .section-title { margin-top: 0; }
+  .next-match { padding: 24px; }
+  .next-name { font-size: 1.3rem; }
+  .next-vs { font-size: 1.6rem; }
+
+  /* Squad line-up: pitch on the left, bench and the rest on the right */
+  .lineup-layout { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 24px; align-items: start; }
+  .lineup-pitch, .lineup-lists { display: flex; flex-direction: column; gap: 12px; }
+  .lineup-lists .section-title:first-child { margin-top: 0; }
+  .pitch { padding: 20px 8px; gap: 20px; }
+  .pitch-spot { max-width: 96px; }
+  .ps-name { font-size: 0.82rem; }
+
+  /* League: full table beside your fixtures */
+  .mobile-only { display: none; }
+  .desktop-only { display: block; }
+  .league-layout { display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr); gap: 24px; align-items: start; }
+  .league-main { display: flex; }
+  .league-side { position: sticky; top: 96px; max-height: calc(100dvh - 120px); overflow-y: auto; padding: 0 4px 4px; }
+  .league-side .section-title { margin-top: 0; }
+  table.league { font-size: 0.95rem; }
+  table.league td, table.league th { padding: 10px 6px; }
+  table.league td.club-cell { display: table-cell; max-width: none; white-space: nowrap; }
+  .club-cell > * { vertical-align: middle; }
+  .club-cell span { margin-left: 8px; }
+  table.league .form-col { white-space: nowrap; }
+  .league-main .select { max-width: 420px; }
+
+  /* Dialogs open in the middle of the screen instead of sliding up */
+  .sheet-backdrop { align-items: center; padding: 24px; }
+  .sheet { max-width: 640px; max-height: 88dvh; border-radius: 22px; box-shadow: 0 24px 60px rgba(15,23,42,0.35); }
+
+  /* Match day gets more room */
+  .matchday { padding: 28px 28px 32px; }
+  .matchday > .stack { max-width: 860px; }
+  .match-actions.sticky { margin: 0 0 -32px; padding: 14px 0 18px; box-shadow: 0 -10px 12px -8px rgba(15,23,42,0.08); }
+  .sb-score { font-size: 3rem; }
+  .sb-name { font-size: 1.15rem; }
+  .lu-name { font-size: 0.9rem; }
+
+  .filters { grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); }
+  /* Finances: income and spending side by side, loans after them */
+  .finance-grid > :first-child { order: 1; }
+  .finance-grid > :nth-child(5) { order: 2; }
+  .market-row, .player-row { min-height: 68px; }
+}
+
+/* Extra league table columns only where they fit */
+@media (min-width: 1200px) {
+  .wide-col { display: table-cell; }
+}
+
+/* Mouse users get a little feedback on things they can click */
+@media (hover: hover) and (pointer: fine) {
+  .player-row:not(.as-div):hover, .market-row:hover, .card.tappable:hover, .fixture-row:hover { box-shadow: 0 0 0 2px color-mix(in srgb, var(--kit1) 45%, transparent); }
+  .btn:not(:disabled):hover { filter: brightness(1.06); }
+  .segmented button:not(.on):hover { background: rgba(255,255,255,0.55); }
+}

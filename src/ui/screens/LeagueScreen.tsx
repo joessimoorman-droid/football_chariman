@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { clubNames, playerClub, playerGroup } from '../../game/engine';
 import { computeTable, tierRule, zoneFor, type Zone } from '../../game/league';
 import { Badge } from '../common';
+import { useIsDesktop } from '../useIsDesktop';
 import type { ScreenProps } from '../GameShell';
 
 const ZONE_LABEL: Record<Exclude<Zone, null>, string> = {
@@ -18,6 +19,9 @@ export function LeagueScreen({ g }: ScreenProps) {
   const own = playerGroup(g);
   const [groupId, setGroupId] = useState(own.id);
   const [view, setView] = useState<'table' | 'fixtures'>('table');
+  const desktop = useIsDesktop();
+  const showTable = desktop || view === 'table';
+  const showFixtures = desktop || view === 'fixtures';
   const group = g.groups.find((x) => x.id === groupId) ?? own;
   const table = computeTable(group, clubNames(g));
   const rule = tierRule(g.nation, group.tier);
@@ -27,7 +31,7 @@ export function LeagueScreen({ g }: ScreenProps) {
 
   return (
     <div className="stack">
-      <div className="segmented">
+      <div className="segmented mobile-only">
         <button className={view === 'table' ? 'on' : ''} onClick={() => setView('table')}>
           Table
         </button>
@@ -36,98 +40,111 @@ export function LeagueScreen({ g }: ScreenProps) {
         </button>
       </div>
 
-      {view === 'table' && (
-        <>
-          <select className="select" value={group.id} onChange={(e) => setGroupId(e.target.value)}>
-            {g.groups.map((x) => (
-              <option key={x.id} value={x.id}>
-                Tier {x.tier}: {x.name}
-                {x.id === own.id ? ' (you)' : ''}
-              </option>
-            ))}
-          </select>
-          <div className="table-wrap">
-            <table className="league">
-              <thead>
-                <tr>
-                  <th>#</th>
-                  <th className="left">Club</th>
-                  <th>P</th>
-                  <th>GD</th>
-                  <th>Pts</th>
-                  <th className="form-col">Form</th>
-                </tr>
-              </thead>
-              <tbody>
-                {table.map((r, i) => {
-                  const c = g.clubs[r.clubId];
-                  const zone = zoneFor(g.nation, group.tier, i + 1, group.clubIds.length);
-                  if (zone) zones.add(zone);
-                  return (
-                    <tr key={r.clubId} className={`${c.isPlayer ? 'mine' : ''} zone-${zone ?? 'none'}`}>
-                      <td className="pos">{i + 1}</td>
-                      <td className="left club-cell">
-                        <Badge badge={c.badge} kit={c.kit} size={20} />
-                        <span>{c.shortName}</span>
-                      </td>
-                      <td>{r.played}</td>
-                      <td>{r.gf - r.ga > 0 ? `+${r.gf - r.ga}` : r.gf - r.ga}</td>
-                      <td className="pts">{r.points}</td>
-                      <td className="form-col">
-                        {r.form.map((f, j) => (
-                          <span key={j} className={`form ${f}`}>
-                            {f}
-                          </span>
-                        ))}
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
+      <div className="league-layout">
+        {showTable && (
+          <div className="league-main stack">
+            <select className="select" value={group.id} onChange={(e) => setGroupId(e.target.value)}>
+              {g.groups.map((x) => (
+                <option key={x.id} value={x.id}>
+                  Tier {x.tier}: {x.name}
+                  {x.id === own.id ? ' (you)' : ''}
+                </option>
+              ))}
+            </select>
+            <div className="table-wrap">
+              <table className="league">
+                <thead>
+                  <tr>
+                    <th>#</th>
+                    <th className="left">Club</th>
+                    <th>P</th>
+                    <th className="wide-col">W</th>
+                    <th className="wide-col">D</th>
+                    <th className="wide-col">L</th>
+                    <th className="wide-col">GF</th>
+                    <th className="wide-col">GA</th>
+                    <th>GD</th>
+                    <th>Pts</th>
+                    <th className="form-col">Form</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {table.map((r, i) => {
+                    const c = g.clubs[r.clubId];
+                    const zone = zoneFor(g.nation, group.tier, i + 1, group.clubIds.length);
+                    if (zone) zones.add(zone);
+                    return (
+                      <tr key={r.clubId} className={`${c.isPlayer ? 'mine' : ''} zone-${zone ?? 'none'}`}>
+                        <td className="pos">{i + 1}</td>
+                        <td className="left club-cell">
+                          <Badge badge={c.badge} kit={c.kit} size={20} />
+                          <span>{c.shortName}</span>
+                        </td>
+                        <td>{r.played}</td>
+                        <td className="wide-col">{r.won}</td>
+                        <td className="wide-col">{r.drawn}</td>
+                        <td className="wide-col">{r.lost}</td>
+                        <td className="wide-col">{r.gf}</td>
+                        <td className="wide-col">{r.ga}</td>
+                        <td>{r.gf - r.ga > 0 ? `+${r.gf - r.ga}` : r.gf - r.ga}</td>
+                        <td className="pts">{r.points}</td>
+                        <td className="form-col">
+                          {r.form.map((f, j) => (
+                            <span key={j} className={`form ${f}`}>
+                              {f}
+                            </span>
+                          ))}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+            <div className="legend">
+              {[...zones].filter(Boolean).map((z) => (
+                <span key={z} className={`legend-item zone-${z}`}>
+                  {ZONE_LABEL[z as Exclude<Zone, null>]}
+                </span>
+              ))}
+            </div>
+            <p className="fineprint">
+              {rule.groupNames.length > 1 && rule.down > 0
+                ? `${rule.down} clubs go down from this tier in total, picked from the bottom of all ${rule.groupNames.length} groups. `
+                : ''}
+              {rule.playoff ? `Places ${rule.playoff.from} to ${rule.playoff.to} play off for ${rule.playoff.winners > 1 ? `${rule.playoff.winners} promotion places` : 'promotion'}${rule.vsUpper && rule.vsUpper.lowerPos === undefined ? ', and the winner then meets a club from the tier above' : ''}.` : ''}
+            </p>
           </div>
-          <div className="legend">
-            {[...zones].filter(Boolean).map((z) => (
-              <span key={z} className={`legend-item zone-${z}`}>
-                {ZONE_LABEL[z as Exclude<Zone, null>]}
-              </span>
-            ))}
-          </div>
-          <p className="fineprint">
-            {rule.groupNames.length > 1 && rule.down > 0
-              ? `${rule.down} clubs go down from this tier in total, picked from the bottom of all ${rule.groupNames.length} groups. `
-              : ''}
-            {rule.playoff ? `Places ${rule.playoff.from} to ${rule.playoff.to} play off for ${rule.playoff.winners > 1 ? `${rule.playoff.winners} promotion places` : 'promotion'}${rule.vsUpper && rule.vsUpper.lowerPos === undefined ? ', and the winner then meets a club from the tier above' : ''}.` : ''}
-          </p>
-        </>
-      )}
+        )}
 
-      {view === 'fixtures' && (
-        <div className="fixtures">
-          {fixtures.map((f) => {
-            const home = f.home === club.id;
-            const opp = g.clubs[home ? f.away : f.home];
-            const us = home ? f.homeGoals : f.awayGoals;
-            const them = home ? f.awayGoals : f.homeGoals;
-            const res = f.played ? (us! > them! ? 'W' : us! < them! ? 'L' : 'D') : '';
-            return (
-              <div key={f.id} className={`fixture-row ${f.week === g.week ? 'now' : ''}`}>
-                <span className="fx-week">W{f.week + 1}</span>
-                <span className="fx-ha">{home ? 'H' : 'A'}</span>
-                <Badge badge={opp.badge} kit={opp.kit} size={22} />
-                <span className="fx-opp">{opp.shortName}</span>
-                {f.played ? (
-                  <span className={`fx-score form ${res}`}>
-                    {us}-{them}
-                  </span>
-                ) : (
-                  <span className="fx-score muted">–</span>
-                )}
-              </div>
-            );
-          })}
-        </div>
-      )}
+        {showFixtures && (
+          <div className="fixtures league-side">
+            <h2 className="section-title desktop-only">Your fixtures</h2>
+            {fixtures.map((f) => {
+              const home = f.home === club.id;
+              const opp = g.clubs[home ? f.away : f.home];
+              const us = home ? f.homeGoals : f.awayGoals;
+              const them = home ? f.awayGoals : f.homeGoals;
+              const res = f.played ? (us! > them! ? 'W' : us! < them! ? 'L' : 'D') : '';
+              return (
+                <div key={f.id} className={`fixture-row ${f.week === g.week ? 'now' : ''}`}>
+                  <span className="fx-week">W{f.week + 1}</span>
+                  <span className="fx-ha">{home ? 'H' : 'A'}</span>
+                  <Badge badge={opp.badge} kit={opp.kit} size={22} />
+                  <span className="fx-opp">{opp.shortName}</span>
+                  {f.played ? (
+                    <span className={`fx-score form ${res}`}>
+                      {us}-{them}
+                    </span>
+                  ) : (
+                    <span className="fx-score muted">–</span>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </div>
     </div>
   );
 }

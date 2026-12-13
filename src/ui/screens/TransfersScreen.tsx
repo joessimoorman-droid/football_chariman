@@ -133,28 +133,30 @@ function Market({ g, update }: ScreenProps) {
         Also show stars who won't join you yet
       </label>
       {list.length === 0 && <div className="notice">No players here yet. Your scouts send names every week or two; famous players always show up.</div>}
-      {list.map(({ p, b }) => (
-        <button key={p.id} className="market-row" onClick={() => setSelected(p)}>
-          <Avatar text={initials(p)} kit={p.clubId > 0 ? g.clubs[p.clubId].kit : GREY_KIT} size={40} />
-          <div className="pr-main">
-            <div className="pr-name">
-              {shortlist.has(p.id) && '★ '}
-              {p.firstName} {p.lastName}
-              {p.listed && <span className="tag listed">Listed</span>}
+      <div className="desk-grid rows">
+        {list.map(({ p, b }) => (
+          <button key={p.id} className="market-row" onClick={() => setSelected(p)}>
+            <Avatar text={initials(p)} kit={p.clubId > 0 ? g.clubs[p.clubId].kit : GREY_KIT} size={40} />
+            <div className="pr-main">
+              <div className="pr-name">
+                {shortlist.has(p.id) && '★ '}
+                {p.firstName} {p.lastName}
+                {p.listed && <span className="tag listed">Listed</span>}
+              </div>
+              <div className="pr-sub">
+                {p.positions.join(' · ')} · {p.age} · {clubLabel(g, p)}
+              </div>
+              <div className="market-fee">{askingPrice(g, p) ? `Asking ${formatMoney(g, askingPrice(g, p))}` : 'Free transfer'}</div>
             </div>
-            <div className="pr-sub">
-              {p.positions.join(' · ')} · {p.age} · {clubLabel(g, p)}
+            <div className="bands">
+              <span className="band-pill">{bandText(b)}</span>
+              <span className="pot-pill" title="Potential">
+                pot {potentialText(b)}
+              </span>
             </div>
-            <div className="market-fee">{askingPrice(g, p) ? `Asking ${formatMoney(g, askingPrice(g, p))}` : 'Free transfer'}</div>
-          </div>
-          <div className="bands">
-            <span className="band-pill">{bandText(b)}</span>
-            <span className="pot-pill" title="Potential">
-              pot {potentialText(b)}
-            </span>
-          </div>
-        </button>
-      ))}
+          </button>
+        ))}
+      </div>
       {selected && <MarketPlayer g={g} p={selected} update={update} onClose={() => setSelected(null)} />}
     </>
   );
@@ -271,33 +273,35 @@ function Scouts({ g, update }: ScreenProps) {
   return (
     <>
       {scouts.length === 0 && <div className="notice">You have no scouts. Hire one from the Club tab under Staff.</div>}
-      {scouts.map((s) => {
-        const a = g.scouting.assignments.find((x) => x.scoutId === s.id);
-        return (
-          <Card key={s.id}>
-            <div className="staff-row">
-              <div className="staff-main">
-                <div className="staff-name">{s.name}</div>
-                <div className="staff-sub">
-                  <Stars n={s.stars} /> · {formatWage(g, s.wage)}
+      <div className="desk-grid">
+        {scouts.map((s) => {
+          const a = g.scouting.assignments.find((x) => x.scoutId === s.id);
+          return (
+            <Card key={s.id}>
+              <div className="staff-row">
+                <div className="staff-main">
+                  <div className="staff-name">{s.name}</div>
+                  <div className="staff-sub">
+                    <Stars n={s.stars} /> · {formatWage(g, s.wage)}
+                  </div>
                 </div>
+                <button className="btn small" onClick={() => setEditing(s.id)}>
+                  {a ? 'Change' : 'Assign'}
+                </button>
               </div>
-              <button className="btn small" onClick={() => setEditing(s.id)}>
-                {a ? 'Change' : 'Assign'}
-              </button>
-            </div>
-            {a ? (
-              <div className="small">
-                Watching <b>{regionName(a.region)}</b>
-                {filterCount(a.filters) > 0 && ` for ${describeFilters(g, a.filters)}`}. Next report in {a.weeksLeft} week{a.weeksLeft === 1 ? '' : 's'}. Costs{' '}
-                {formatMoney(g, regionCost(g, a.region))} a week.
-              </div>
-            ) : (
-              <div className="muted small">Not assigned. Assign a region to start finding players.</div>
-            )}
-          </Card>
-        );
-      })}
+              {a ? (
+                <div className="small">
+                  Watching <b>{regionName(a.region)}</b>
+                  {filterCount(a.filters) > 0 && ` for ${describeFilters(g, a.filters)}`}. Next report in {a.weeksLeft} week{a.weeksLeft === 1 ? '' : 's'}. Costs{' '}
+                  {formatMoney(g, regionCost(g, a.region))} a week.
+                </div>
+              ) : (
+                <div className="muted small">Not assigned. Assign a region to start finding players.</div>
+              )}
+            </Card>
+          );
+        })}
+      </div>
       <p className="fineprint">Each search filter adds a week before the scout reports. Better scouts send more names and narrower rating bands.</p>
       {editing !== null && (
         <AssignSheet
@@ -414,59 +418,61 @@ function Offers({ g, update }: ScreenProps) {
     <>
       {msg && <div className="talk-msg">{msg}</div>}
       {g.incomingBids.length === 0 && <div className="notice">No bids for your players right now. Clubs bid while the window is open, mostly for players who stand out at your level.</div>}
-      {g.incomingBids.map((bid) => {
-        const p = g.players[bid.playerId];
-        if (!p) return null;
-        const counter = Math.round((bid.fee * 1.12) / 1000) * 1000;
-        return (
-          <Card key={bid.id}>
-            <div className="staff-row">
-              <Avatar text={initials(p)} kit={playerClub(g).kit} size={40} />
-              <div className="staff-main">
-                <div className="staff-name">
-                  {p.firstName} {p.lastName}
-                </div>
-                <div className="staff-sub">
-                  {bid.fromName} offer <b>{formatMoney(g, bid.fee)}</b> · until week {bid.expiresWeek}
+      <div className="desk-grid">
+        {g.incomingBids.map((bid) => {
+          const p = g.players[bid.playerId];
+          if (!p) return null;
+          const counter = Math.round((bid.fee * 1.12) / 1000) * 1000;
+          return (
+            <Card key={bid.id}>
+              <div className="staff-row">
+                <Avatar text={initials(p)} kit={playerClub(g).kit} size={40} />
+                <div className="staff-main">
+                  <div className="staff-name">
+                    {p.firstName} {p.lastName}
+                  </div>
+                  <div className="staff-sub">
+                    {bid.fromName} offer <b>{formatMoney(g, bid.fee)}</b> · until week {bid.expiresWeek}
+                  </div>
                 </div>
               </div>
-            </div>
-            <div className="btn-row">
-              <button
-                className="btn small primary"
-                disabled={!open}
-                onClick={() => {
-                  setMsg(acceptBid(g, bid.id) ?? `${p.lastName} has been sold.`);
-                  update();
-                }}
-              >
-                Accept
-              </button>
-              {!bid.countered && (
+              <div className="btn-row">
                 <button
-                  className="btn small"
+                  className="btn small primary"
+                  disabled={!open}
                   onClick={() => {
-                    setMsg(counterBid(g, bid.id, counter));
+                    setMsg(acceptBid(g, bid.id) ?? `${p.lastName} has been sold.`);
                     update();
                   }}
                 >
-                  Ask {formatMoney(g, counter)}
+                  Accept
                 </button>
-              )}
-              <button
-                className="btn small"
-                onClick={() => {
-                  rejectBid(g, bid.id);
-                  setMsg(`You turned down ${bid.fromName}.`);
-                  update();
-                }}
-              >
-                Reject
-              </button>
-            </div>
-          </Card>
-        );
-      })}
+                {!bid.countered && (
+                  <button
+                    className="btn small"
+                    onClick={() => {
+                      setMsg(counterBid(g, bid.id, counter));
+                      update();
+                    }}
+                  >
+                    Ask {formatMoney(g, counter)}
+                  </button>
+                )}
+                <button
+                  className="btn small"
+                  onClick={() => {
+                    rejectBid(g, bid.id);
+                    setMsg(`You turned down ${bid.fromName}.`);
+                    update();
+                  }}
+                >
+                  Reject
+                </button>
+              </div>
+            </Card>
+          );
+        })}
+      </div>
     </>
   );
 }
