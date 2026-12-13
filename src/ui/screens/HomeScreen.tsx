@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   boardMood, nextPlayerFixture, objectiveLabel, ordinal, playerClub, playerFixtureThisWeek, playerGroup, playMidweek, playWeek, refuseResignation, resign,
   type WeekReport,
@@ -21,11 +21,23 @@ import { windowStatus } from '../../game/transfers';
 import type { GameState } from '../../game/types';
 import { PRESEASON_WEEKS } from '../../game/league';
 import { ActiveEffects, EventCard } from './EventCard';
+import { deadlineDayActive, deadlineDayDue, lastWindowWeek } from '../../game/deadline';
+import { DeadlineCard, DeadlinePrompt } from '../sim/Deadline';
+import { QuickSim } from '../sim/QuickSim';
 
-export function HomeScreen({ g, update, goTo }: ScreenProps & { goTo: (t: Tab) => void }) {
+export function HomeScreen({ g, update, goTo, onBusy }: ScreenProps & { goTo: (t: Tab) => void; onBusy?: (busy: boolean) => void }) {
   const [flow, setFlow] = useState<Fixture | null>(null);
   const [cupFlow, setCupFlow] = useState<CupMatch | null>(null);
   const [quietWeek, setQuietWeek] = useState<WeekReport | null>(null);
+  const [sim, setSim] = useState(false);
+  const [deadlineAsk, setDeadlineAsk] = useState(false);
+  // Pop-ups wait while a match is on screen.
+  const matchOpen = !!flow || !!cupFlow;
+  useEffect(() => {
+    onBusy?.(matchOpen);
+    return () => onBusy?.(false);
+  }, [matchOpen, onBusy]);
+  const deadline = deadlineDayActive(g);
   const club = playerClub(g);
   const group = playerGroup(g);
   const table = computeTable(group);
@@ -38,7 +50,11 @@ export function HomeScreen({ g, update, goTo }: ScreenProps & { goTo: (t: Tab) =
   const ccNow = continentalMatchNow(g);
 
   const onContinue = () => {
-    if (g.phase === 'seasonEnd') return;
+    if (g.phase === 'seasonEnd' || deadline) return;
+    if (deadlineDayDue(g)) {
+      setDeadlineAsk(true);
+      return;
+    }
     if (cupNow) {
       setCupFlow(cupNow);
       return;
@@ -119,10 +135,30 @@ export function HomeScreen({ g, update, goTo }: ScreenProps & { goTo: (t: Tab) =
 
         {!g.resignRequest && <EventCard g={g} update={update} />}
 
-        {g.phase === 'season' && !g.resignRequest && !g.events?.pending && (
-          <button className="btn primary big continue" onClick={onContinue}>
-            {cupNow ? 'Continue to cup match ▸' : thisWeek ? 'Continue to match ▸' : preseason ? 'Continue pre-season ▸' : 'Continue to next week ▸'}
-          </button>
+        <DeadlineCard g={g} update={update} goTo={goTo} />
+
+        {g.phase === 'season' && !deadline && lastWindowWeek(g) && (
+          <Card onClick={() => goTo('transfers')} style={{ borderLeft: '6px solid var(--warn)' }}>
+            <b>⏰ Last week of the transfer window</b>
+            <div className="muted small">
+              {deadlineDayDue(g) ? 'Deadline day is at the end of this week. You choose whether to take part when you continue.' : 'The window shuts when this week is played.'}
+            </div>
+          </Card>
+        )}
+
+        {g.phase === 'season' && !g.resignRequest && !g.events?.pending && !deadline && (
+          <div className="continue-row">
+            <button className="btn primary big continue" onClick={onContinue}>
+              {cupNow ? 'Continue to cup match ▸' : thisWeek ? 'Continue to match ▸' : preseason ? 'Continue pre-season ▸' : 'Continue to next week ▸'}
+            </button>
+            <button
+              className="btn big quick-sim-btn"
+              onClick={() => (deadlineDayDue(g) ? setDeadlineAsk(true) : setSim(true))}
+              title="Play week after week until something needs you"
+            >
+              Quick sim ▸▸
+            </button>
+          </div>
         )}
 
         <SeasonProgress g={g} onWindow={() => goTo('transfers')} />
@@ -252,6 +288,8 @@ export function HomeScreen({ g, update, goTo }: ScreenProps & { goTo: (t: Tab) =
           </button>
         </Sheet>
       )}
+      {sim && <QuickSim g={g} update={update} onClose={() => setSim(false)} onDeadline={() => setDeadlineAsk(true)} />}
+      {deadlineAsk && <DeadlinePrompt g={g} update={update} onClose={() => setDeadlineAsk(false)} />}
       <GameVersion />
     </div>
   );

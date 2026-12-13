@@ -69,7 +69,7 @@ export function Card({ children, title, style, onClick, className }: { children:
   );
 }
 
-export function Sheet({ children, onClose, title }: { children: ReactNode; onClose: () => void; title?: ReactNode }) {
+export function Sheet({ children, onClose, title, className }: { children: ReactNode; onClose: () => void; title?: ReactNode; className?: string }) {
   useEffect(() => {
     const prev = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
@@ -78,7 +78,7 @@ export function Sheet({ children, onClose, title }: { children: ReactNode; onClo
     };
   }, []);
   return (
-    <div className="sheet-backdrop" onClick={onClose}>
+    <div className={`sheet-backdrop ${className ?? ''}`} onClick={onClose}>
       <div className="sheet" onClick={(e) => e.stopPropagation()}>
         <div className="sheet-head">
           <div className="sheet-title">{title}</div>

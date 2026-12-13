@@ -14,6 +14,9 @@ import { SquadScreen } from './screens/SquadScreen';
 import { TransfersScreen } from './screens/TransfersScreen';
 import { VictoryScreen } from './Victory';
 import { closeVictory } from '../game/cups';
+import { AlertsPopup, DecisionPopup } from './sim/Popups';
+import { DeadlineBar } from './sim/Deadline';
+import { deadlineDayActive, hourLabel } from '../game/deadline';
 
 export type Tab = 'home' | 'squad' | 'transfers' | 'league' | 'club' | 'finances';
 
@@ -50,6 +53,8 @@ export function GameShell({
 }) {
   const [showCloud, setShowCloud] = useState(false);
   const [tab, setTab] = useState<Tab>('home');
+  const [busy, setBusy] = useState(false);
+  const deadline = deadlineDayActive(g);
   const club = playerClub(g);
   const group = playerGroup(g);
   // Winning the Continental Champions Cup shows the victory screen once; then the career goes on.
@@ -65,13 +70,17 @@ export function GameShell({
   };
 
   return (
-    <div className="shell" style={style}>
+    <div className={`shell ${deadline && playing && tab !== 'home' ? 'with-deadline' : ''}`} style={style}>
       <header className="topbar">
         <Badge badge={club.badge} kit={club.kit} size={40} />
         <div className="topbar-text">
           <div className="topbar-club">{club.name}</div>
           <div className="topbar-sub">
-            {g.phase === 'seasonEnd' ? `Season ${g.season}/${String(g.season + 1).slice(2)} over` : `Week ${g.week + 1} · ${group.name}`}
+            {g.phase === 'seasonEnd'
+              ? `Season ${g.season}/${String(g.season + 1).slice(2)} over`
+              : deadline
+                ? `Deadline day ${hourLabel(deadline.hour)} · Week ${g.week + 1}`
+                : `Week ${g.week + 1} · ${group.name}`}
           </div>
         </div>
         <div className={`topbar-money ${club.finances.balance < 0 ? 'neg' : ''}`}>{formatMoney(g, club.finances.balance)}</div>
@@ -84,6 +93,8 @@ export function GameShell({
           ☰
         </button>
       </header>
+
+      {playing && tab !== 'home' && <DeadlineBar g={g} update={update} goTo={setTab} />}
 
       <main className="content">
         {saveError && (
@@ -122,13 +133,16 @@ export function GameShell({
             }}
           />
         )}
-        {playing && tab === 'home' && <HomeScreen g={g} update={update} goTo={setTab} />}
+        {playing && tab === 'home' && <HomeScreen g={g} update={update} goTo={setTab} onBusy={setBusy} />}
         {playing && tab === 'squad' && <SquadScreen g={g} update={update} />}
         {playing && tab === 'transfers' && <TransfersScreen g={g} update={update} />}
         {playing && tab === 'league' && <LeagueScreen g={g} update={update} />}
         {playing && tab === 'club' && <ClubScreen g={g} update={update} />}
         {playing && tab === 'finances' && <FinancesScreen g={g} update={update} />}
       </main>
+
+      {playing && !busy && <DecisionPopup g={g} update={update} />}
+      {playing && !busy && <AlertsPopup g={g} update={update} goTo={setTab} />}
 
       <nav className="tabbar six" aria-label="Sections">
         <div className="side-brand" aria-hidden="true">

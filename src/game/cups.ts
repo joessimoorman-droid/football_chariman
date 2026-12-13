@@ -13,7 +13,8 @@ import type {
   Club, ContinentalCup, Cup, CupRound, CupTie, Fixture, GameState, MatchResult, NationId, Player, TableRow,
 } from './types';
 import { BADGE_ICONS, BADGE_SHAPES, createManager, emptyFinances, KIT_COLOURS } from './worldgen';
-import { addNews, reportPlayerMatch, sideFor, squadIndex, updateClubAfterMatch, type WeekReport } from './engine';
+import { addNews, reportPlayerMatch, sideFor, squadIndex, updateClubAfterMatch, windowAlerts, type WeekReport } from './engine';
+import { windowOpen } from './transfers';
 
 // Two cups, following the game design doc.
 //
@@ -763,9 +764,11 @@ function advanceContinental(state: GameState, rng: Rng): void {
 export function playContinentalStep(state: GameState): WeekReport {
   const rng = new Rng(state.rngState);
   const cc = state.continental!;
+  const wasOpen = windowOpen(state);
   const res = playStep(state, rng, cc);
   advanceContinental(state, rng);
   state.rngState = rng.state;
+  windowAlerts(state, wasOpen);
   return { playerMatch: res.playerMatch, groupResults: res.results };
 }
 
