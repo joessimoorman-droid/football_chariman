@@ -18,14 +18,14 @@ export function prepareSide(club: Club, manager: Manager, squad: Player[]): Side
 }
 
 /** Team strength on a 0-100 scale, built from the weighted factors in config. */
-export function strength(side: Side, players: Record<number, Player>, home: boolean): StrengthBreakdown {
+export function strength(side: Side, players: Record<number, Player>, home: boolean, homeExtra = 0): StrengthBreakdown {
   const xi = side.lineup.starters.map((e) => players[e.playerId]);
   const rating = lineupRating(side.lineup.starters, players);
   const chemistry = teamChemistry(xi, side.squad, side.manager);
   const naturalShare = side.lineup.starters.filter((e) => players[e.playerId].positions.includes(e.slot)).length / 11;
   const manager = side.manager.quality * (0.9 + 0.1 * naturalShare);
   const morale = xi.length ? xi.reduce((s, p) => s + p.morale, 0) / xi.length : 50;
-  const moraleHome = 0.78 * morale + (home ? MATCH.homeBonus : 0);
+  const moraleHome = 0.78 * morale + (home ? MATCH.homeBonus + homeExtra : 0);
   const w = MATCH.weights;
   const total = w.rating * rating + w.chemistry * chemistry + w.manager * manager + w.moraleHome * moraleHome;
   return { rating, chemistry, manager, moraleHome, total };
@@ -70,9 +70,9 @@ export function simulateMatch(
   players: Record<number, Player>,
   home: Side,
   away: Side,
-  meta: { fixtureId: number; groupId: string; week: number; attendance: number; neutral?: boolean },
+  meta: { fixtureId: number; groupId: string; week: number; attendance: number; neutral?: boolean; homeExtra?: number },
 ): MatchResult {
-  const hs = strength(home, players, !meta.neutral);
+  const hs = strength(home, players, !meta.neutral, meta.homeExtra ?? 0);
   const as = strength(away, players, false);
   const gap = hs.total - as.total + rng.normal() * MATCH.luck;
   const clampG = (g: number) => Math.max(MATCH.minGoals, Math.min(MATCH.maxGoals, g));

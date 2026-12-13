@@ -30,12 +30,18 @@ npm run build    # production build in dist/
 - League tables for every tier and group, with promotion, playoff and relegation zones.
 - Squad screen with the manager, player cards and chemistry broken into plus and minus factors.
 - Basic finances: tickets (you set the matchday price with a crowd preview), season tickets, food and drink, merchandise, sponsors, TV money, prize money, wages, staff, stadium upkeep and overdraft interest.
-- Season end: playoffs, promotion and relegation, board target, prize money, then ageing, retirements, a youth intake and the next season.
+- Season end: playoffs, promotion and relegation, board target, prize money, then ageing, retirements and the next season.
 - Settings for currency and how wages are shown. Three save slots.
 - Staff: hire and let go of scouts, a Head of Youth, a physio and four coaches, rated 1 to 5 stars. Better staff only join clubs with enough reputation.
 - Scouting: send scouts to your own nation, any of the other 7 or Rest of World. They report names every week or two (each search filter adds a week), and ratings show as bands that narrow with better scouts and weeks of watching your shortlist.
 - Transfers: summer and winter windows, fee talks with the selling club (sell-on clauses, release clauses), contract talks with the agent (wage, signing fee, length, optional release clause), three rounds each. Other clubs bid for your players; accept, ask for more or reject. Contracts run down and players leave for free unless renewed; you can also release players. Two months in the red brings a transfer embargo.
 - The manager's wishlist of positions that are thin or weak.
+- Stadium: four stands you expand level by level, convert to seats or put a roof on, plus the pitch, food and drink kiosks, the club shop, VIP boxes, the training ground and the academy. Building takes weeks and a stand under work holds a third of its fans; close every stand and home matches move away.
+- Sponsors: five slots (main shirt, kit supplier, stadium name, sleeve, pitch-side boards), each with short, medium and long offers, some with a promotion bonus. The naming sponsor renames the ground.
+- Bank loans (up to two, limit based on reputation and the ground, rate based on board trust) with early payoff. Overdraft steps: interest, then a transfer embargo after 8 weeks, then a forced sale of your most valuable player every 16 weeks.
+- Manager market: free managers and managers at other clubs (with a buyout fee); pay off your current manager's contract to replace them. Your relationship with the manager rises and falls with the wishlist and the board target; an unhappy manager gets less from the team and may walk out, and ambitious ones get poached by bigger clubs. Other clubs sack managers who are struggling.
+- Board: if board trust and fan mood both hit rock bottom, the board asks you to resign. Refuse and fight on, or step down and see your career summary.
+- Youth academy: a yearly intake late in the season, sized and shaped by the academy level and the Head of Youth. Academy players don't count toward the squad; promote them or they leave at 19.
 
 ## Tuning
 
@@ -43,4 +49,4 @@ All balance numbers live in [`src/game/config.ts`](src/game/config.ts). Match st
 
 ## Coming next
 
-Loans of players, the domestic cup, stadium building, sponsors and loans, random events, managers hiring and firing, and the Continental Champions Cup.
+Loans of players, the domestic cup, random events and the Continental Champions Cup.

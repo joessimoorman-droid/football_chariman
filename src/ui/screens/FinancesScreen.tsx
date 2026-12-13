@@ -1,6 +1,9 @@
-import { formatMoney, playerClub } from '../../game/engine';
+import { useState } from 'react';
+import { FORCED_SALE_AFTER_WEEKS, formatMoney, formatWage, playerClub } from '../../game/engine';
 import { INCOME_KEYS, SPEND_KEYS } from '../../game/finance';
-import { Card } from '../common';
+import { loanLimit, loanRate, loanTerms, MAX_LOANS, payOffCost, payOffLoan, takeLoan } from '../../game/money';
+import { EMBARGO_AFTER_WEEKS } from '../../game/transfers';
+import { Card, Sheet, Stepper } from '../common';
 import type { ScreenProps } from '../GameShell';
 
 function Breakdown({ g, data, keys, kind }: { g: ScreenProps['g']; data: Record<string, number>; keys: readonly string[]; kind: 'in' | 'out' }) {
@@ -31,7 +34,7 @@ function Breakdown({ g, data, keys, kind }: { g: ScreenProps['g']; data: Record<
   );
 }
 
-export function FinancesScreen({ g }: ScreenProps) {
+export function FinancesScreen({ g, update }: ScreenProps) {
   const club = playerClub(g);
   const f = club.finances;
   const sum = (d: Record<string, number>) => Object.values(d).reduce((a, b) => a + b, 0);
@@ -49,9 +52,8 @@ export function FinancesScreen({ g }: ScreenProps) {
           {formatMoney(g, seasonNet)}
         </div>
       </Card>
-      {f.balance < 0 && (
-        <div className="notice bad">You are in the overdraft and paying interest every week. Raise income or cut costs before the board steps in.</div>
-      )}
+      {f.balance < 0 && <OverdraftNotice g={g} />}
+      <LoansCard g={g} update={update} />
 
       <Card title="Money in this season">
         <Breakdown g={g} data={f.season} keys={INCOME_KEYS} kind="in" />
@@ -93,5 +95,117 @@ export function FinancesScreen({ g }: ScreenProps) {
       )}
       <p className="fineprint">Loans, sponsors you negotiate, transfer fees and staff hiring arrive in later updates.</p>
     </div>
+  );
+}
+
+function OverdraftNotice({ g }: { g: ScreenProps['g'] }) {
+  const w = g.overdraftWeeks;
+  const toEmbargo = EMBARGO_AFTER_WEEKS - w;
+  const toSale = FORCED_SALE_AFTER_WEEKS - (w % FORCED_SALE_AFTER_WEEKS);
+  return (
+    <div className="notice bad">
+      <b>In the red for {w} week{w === 1 ? '' : 's'}.</b> You pay interest every week.{' '}
+      {toEmbargo > 0
+        ? `In ${toEmbargo} more week${toEmbargo === 1 ? '' : 's'} the league bans you from buying players.`
+        : `You can't buy players until the balance is positive.`}{' '}
+      {`If it lasts ${toSale} more week${toSale === 1 ? '' : 's'}, the board sells your most valuable player.`}
+    </div>
+  );
+}
+
+function LoansCard({ g, update }: ScreenProps) {
+  const limit = loanLimit(g);
+  const [open, setOpen] = useState(false);
+  const [amount, setAmount] = useState(Math.round(limit / 2));
+  const [years, setYears] = useState(3);
+  const [msg, setMsg] = useState<string | null>(null);
+  const terms = loanTerms(g, amount, years);
+  const total = g.loans.reduce((s, l) => s + l.weeklyPayment, 0);
+
+  return (
+    <Card title="Bank loans">
+      {g.loans.length === 0 && <div className="muted small">No loans. The bank will lend you up to {formatMoney(g, limit)} at {loanRate(g)}% a year.</div>}
+      {g.loans.map((l) => (
+        <div key={l.id} className="staff-row">
+          <div className="staff-main">
+            <div className="staff-name">{formatMoney(g, l.principal)} at {l.ratePct}%</div>
+            <div className="staff-sub">
+              {formatWage(g, l.weeklyPayment)} · {l.weeksLeft} weeks left · pay off now for {formatMoney(g, payOffCost(l))}
+            </div>
+          </div>
+          <button
+            className="btn small ghost"
+            onClick={() => {
+              setMsg(payOffLoan(g, l.id) ?? 'Loan paid off.');
+              update();
+            }}
+          >
+            Pay off
+          </button>
+        </div>
+      ))}
+      {total > 0 && (
+        <div className="kv">
+          <span>Repayments</span>
+          <b>{formatWage(g, total)}</b>
+        </div>
+      )}
+      {msg && <div className="talk-msg">{msg}</div>}
+      {g.loans.length < MAX_LOANS && limit > 0 && (
+        <button
+          className="btn primary big"
+          onClick={() => {
+            setAmount(Math.max(1000, Math.round(limit / 2)));
+            setOpen(true);
+          }}
+        >
+          Borrow money
+        </button>
+      )}
+      {open && (
+        <Sheet title="Borrow from the bank" onClose={() => setOpen(false)}>
+          <p className="muted small">
+            The bank lends against your reputation and your ground. Better board trust means a lower rate. Up to {MAX_LOANS} loans at once.
+          </p>
+          <div className="field">
+            <span>Amount (up to {formatMoney(g, limit)})</span>
+            <Stepper value={amount} onChange={(v) => setAmount(Math.min(limit, Math.max(1000, v)))} format={(v) => formatMoney(g, v)} />
+          </div>
+          <div className="field">
+            <span>Pay back over</span>
+            <div className="segmented">
+              {[1, 3, 5, 10].map((y) => (
+                <button key={y} className={years === y ? 'on' : ''} onClick={() => setYears(y)}>
+                  {y} yr
+                </button>
+              ))}
+            </div>
+          </div>
+          <div className="kv">
+            <span>Interest rate</span>
+            <b>{terms.ratePct}% a year</b>
+          </div>
+          <div className="kv">
+            <span>Repayment</span>
+            <b>{formatWage(g, terms.weeklyPayment)}</b>
+          </div>
+          <div className="kv">
+            <span>Total paid back</span>
+            <b>{formatMoney(g, terms.weeklyPayment * terms.weeksLeft)}</b>
+          </div>
+          <button
+            className="btn primary big"
+            onClick={() => {
+              const e = takeLoan(g, amount, years);
+              setMsg(e ?? `${formatMoney(g, amount)} is in the bank.`);
+              setOpen(false);
+              update();
+            }}
+          >
+            Take the loan
+          </button>
+        </Sheet>
+      )}
+    </Card>
   );
 }

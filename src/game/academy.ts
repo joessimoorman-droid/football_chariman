@@ -1,0 +1,91 @@
+import { SQUAD, TIER_QUALITY, wageFor } from './config';
+import { PRESEASON_WEEKS } from './league';
+import { leagueWeeks, NATIONS } from './nations';
+import { createPlayer, fullName, setExpectations, SQUAD_TEMPLATE } from './players';
+import type { Rng } from './rng';
+import { bestStars } from './staff';
+import type { GameState, Player } from './types';
+
+/** Academy players leave at this age unless promoted. */
+export const ACADEMY_LEAVE_AGE = 19;
+
+export function academyPlaces(level: number): number {
+  return 4 + level * 2;
+}
+
+export function intakeWeek(state: GameState): number {
+  return PRESEASON_WEEKS + Math.floor(leagueWeeks(state.nation) * 0.7);
+}
+
+export function academyOf(state: GameState): Player[] {
+  return Object.values(state.players).filter((p) => p.clubId === state.playerClubId && p.academy);
+}
+
+export function firstTeamOf(state: GameState): Player[] {
+  return Object.values(state.players).filter((p) => p.clubId === state.playerClubId && !p.academy);
+}
+
+/**
+ * The spring intake: 3 to 6 youngsters into the academy. A bigger academy and
+ * a better Head of Youth bring more, and better ones; now and then one is a gem.
+ */
+export function youthIntake(state: GameState, rng: Rng): Player[] {
+  const club = state.clubs[state.playerClubId];
+  const hoy = bestStars(state, 'Head of Youth');
+  const count = Math.min(6, 3 + Math.floor(club.academy / 4) + (hoy >= 4 ? 1 : 0));
+  const tier = state.groups.find((g) => g.clubIds.includes(club.id))!.tier;
+  const base = TIER_QUALITY[tier] + NATIONS[state.nation].strength;
+  const out: Player[] = [];
+  for (let i = 0; i < count; i++) {
+    const p = createPlayer(rng, {
+      id: state.nextId++,
+      clubId: club.id,
+      nation: state.nation,
+      position: rng.pick(SQUAD_TEMPLATE),
+      age: rng.int(15, 17),
+      // Youngsters start well below the first team, closer with a good academy.
+      rating: Math.min(base - 6, 26 + club.academy * 1.8 + hoy * 1.2),
+    });
+    const gem = rng.chance(0.03 + club.academy * 0.006 + hoy * 0.01);
+    p.potential = Math.min(97, Math.max(p.rating + 8, base + rng.range(-8, 10) + club.academy * 1.3 + hoy * 2 + (gem ? rng.range(12, 22) : 0)));
+    p.academy = true;
+    p.wage = Math.round(wageFor(p.rating) * 0.3);
+    p.contractYears = 3;
+    state.players[p.id] = p;
+    out.push(p);
+  }
+  return out;
+}
+
+export function promoteToFirstTeam(state: GameState, playerId: number): string | null {
+  const p = state.players[playerId];
+  if (!p?.academy) return null;
+  if (firstTeamOf(state).length >= SQUAD.maxSize) return `The first team is full (${SQUAD.maxSize}). Sell or release someone first.`;
+  p.academy = false;
+  p.wage = Math.max(p.wage, Math.round(wageFor(p.rating) * 0.7));
+  p.contractYears = Math.max(p.contractYears, 3);
+  setExpectations(firstTeamOf(state));
+  return null;
+}
+
+export function releaseFromAcademy(state: GameState, playerId: number): void {
+  const p = state.players[playerId];
+  if (!p) return;
+  p.clubId = 0;
+  p.academy = false;
+  p.contractYears = 0;
+}
+
+/** Season start: academy graduates who are too old leave, and places are capped. */
+export function academySeasonStart(state: GameState): string[] {
+  const club = state.clubs[state.playerClubId];
+  const leaving = academyOf(state).filter((p) => p.age >= ACADEMY_LEAVE_AGE);
+  for (const p of leaving) releaseFromAcademy(state, p.id);
+  const lines: string[] = [];
+  if (leaving.length) lines.push(`Too old for the academy and not promoted: ${leaving.map(fullName).join(', ')} leave.`);
+  const places = academyPlaces(club.academy);
+  const extra = academyOf(state).sort((a, b) => a.potential - b.potential).slice(0, Math.max(0, academyOf(state).length - places));
+  for (const p of extra) releaseFromAcademy(state, p.id);
+  if (extra.length) lines.push(`The academy only has ${places} places, so ${extra.map(fullName).join(', ')} were let go.`);
+  return lines;
+}

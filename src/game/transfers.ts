@@ -202,7 +202,7 @@ export function offerContract(state: GameState, talk: ContractTalk, o: ContractO
 export function canBuy(state: GameState, totalCost: number): string | null {
   if (!windowOpen(state)) return 'The transfer window is closed.';
   if (underEmbargo(state)) return 'The club is under a transfer embargo until the bank balance is back above zero.';
-  const squad = Object.values(state.players).filter((p) => p.clubId === state.playerClubId).length;
+  const squad = Object.values(state.players).filter((p) => p.clubId === state.playerClubId && !p.academy).length;
   if (squad >= SQUAD.maxSize) return `Your squad is full (${SQUAD.maxSize} players). Sell or release someone first.`;
   if (state.clubs[state.playerClubId].finances.balance < totalCost) return "You can't afford this deal.";
   return null;
@@ -215,7 +215,7 @@ function news(state: GameState, title: string, body: string, tone: 'good' | 'bad
 
 /** Make sure an AI club never drops below a playable squad after selling. */
 function refillClub(state: GameState, rng: Rng, clubId: number, position: Position): void {
-  const squad = Object.values(state.players).filter((p) => p.clubId === clubId);
+  const squad = Object.values(state.players).filter((p) => p.clubId === clubId && !p.academy);
   if (squad.length >= 18) return;
   const tier = state.groups.find((g) => g.clubIds.includes(clubId))?.tier ?? 5;
   const p = createPlayer(rng, { id: state.nextId++, clubId, nation: state.nation, position, rating: TIER_QUALITY[tier] + NATIONS[state.nation].strength - 2 });
@@ -243,7 +243,7 @@ export function signPlayer(state: GameState, rng: Rng, playerId: number, fee: nu
   p.recentStarts = 0;
   delete state.scouting.known[p.id];
   state.scouting.shortlist = state.scouting.shortlist.filter((id) => id !== p.id);
-  setExpectations(Object.values(state.players).filter((x) => x.clubId === club.id));
+  setExpectations(Object.values(state.players).filter((x) => x.clubId === club.id && !x.academy));
   if (fromClubId > 0) refillClub(state, rng, fromClubId, p.positions[0]);
   state.transferLog.unshift({ season: state.season, week: state.week, playerName: fullName(p), fromName: from, toName: club.name, fee, direction: 'in' });
   news(state, `${fullName(p)} signs!`, `${p.positions[0]}, ${p.age}, joins from ${from}${fee ? ` for ${fee.toLocaleString()}` : ' on a free'}. ${c.years}-year contract.`, 'good');
@@ -283,7 +283,7 @@ function sellPlayer(state: GameState, p: Player, buyerId: number, buyerName: str
   const club = state.clubs[state.playerClubId];
   addMoney(club, 'Player sales', fee);
   if (p.sellOnPct) addMoney(club, 'Transfer fees', -Math.round(fee * (p.sellOnPct / 100)));
-  const squad = Object.values(state.players).filter((x) => x.clubId === club.id).sort((a, b) => b.rating - a.rating);
+  const squad = Object.values(state.players).filter((x) => x.clubId === club.id && !x.academy).sort((a, b) => b.rating - a.rating);
   const favourite = squad.indexOf(p) < 3 || p.traits.includes('Fan favourite');
   if (favourite) club.fanMood = Math.max(5, club.fanMood - 6);
   p.clubId = buyerId;
@@ -338,7 +338,7 @@ export function counterBid(state: GameState, bidId: number, fee: number): string
 export function generateBids(state: GameState, rng: Rng): void {
   state.incomingBids = state.incomingBids.filter((b) => b.expiresWeek > state.week && state.players[b.playerId]?.clubId === state.playerClubId);
   if (!windowOpen(state) || state.phase === 'seasonEnd') return;
-  const squad = Object.values(state.players).filter((p) => p.clubId === state.playerClubId);
+  const squad = Object.values(state.players).filter((p) => p.clubId === state.playerClubId && !p.academy);
   const level = levelQuality(state);
   let made = 0;
   for (const p of rng.shuffle([...squad])) {
@@ -397,7 +397,7 @@ export interface WishItem {
 export function managerWishlist(state: GameState): WishItem[] {
   const club = state.clubs[state.playerClubId];
   const manager = state.managers[club.managerId];
-  const squad = Object.values(state.players).filter((p) => p.clubId === club.id && p.injuryWeeks < 6);
+  const squad = Object.values(state.players).filter((p) => p.clubId === club.id && !p.academy && p.injuryWeeks < 6);
   const slots = FORMATIONS[manager.formation];
   const xiAvg = [...squad].sort((a, b) => b.rating - a.rating).slice(0, 11).reduce((s, p) => s + p.rating, 0) / 11;
   const wishes: WishItem[] = [];
