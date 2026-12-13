@@ -3,6 +3,8 @@ import { clubNames, playerClub, playerGroup } from '../../game/engine';
 import { computeTable, tierRule, zoneFor, type Zone } from '../../game/league';
 import { Badge } from '../common';
 import { useIsDesktop } from '../useIsDesktop';
+import { anyClub, cupMatchesFor } from '../../game/cups';
+import { ContinentalView, DomesticCupView } from './CupsView';
 import type { ScreenProps } from '../GameShell';
 
 const ZONE_LABEL: Record<Exclude<Zone, null>, string> = {
@@ -19,6 +21,7 @@ export function LeagueScreen({ g }: ScreenProps) {
   const own = playerGroup(g);
   const [groupId, setGroupId] = useState(own.id);
   const [view, setView] = useState<'table' | 'fixtures'>('table');
+  const [comp, setComp] = useState<Competition>('league');
   const desktop = useIsDesktop();
   const showTable = desktop || view === 'table';
   const showFixtures = desktop || view === 'fixtures';
@@ -27,10 +30,26 @@ export function LeagueScreen({ g }: ScreenProps) {
   const rule = tierRule(g.nation, group.tier);
   const zones = new Set<Zone>();
 
-  const fixtures = own.fixtures.filter((f) => f.home === club.id || f.away === club.id).sort((a, b) => a.week - b.week);
+  // League fixtures and cup ties together, cup ties first in a shared week (they are played midweek).
+  const fixtures = [
+    ...own.fixtures
+      .filter((f) => f.home === club.id || f.away === club.id)
+      .map((f) => ({ key: `l${f.id}`, week: f.week, home: f.home, away: f.away, played: f.played, homeGoals: f.homeGoals, awayGoals: f.awayGoals, tag: '', title: '', neutral: false })),
+    ...cupMatchesFor(g).map((m, i) => ({ key: `c${i}`, week: m.week, home: m.home, away: m.away, played: m.played, homeGoals: m.homeGoals, awayGoals: m.awayGoals, tag: m.short, title: m.label, neutral: m.neutral })),
+  ].sort((a, b) => a.week - b.week || (a.tag ? -1 : 1));
+
+  if (comp !== 'league') {
+    return (
+      <div className="stack">
+        <CompetitionSwitch comp={comp} onChange={setComp} />
+        {comp === 'cup' ? <DomesticCupView g={g} /> : <ContinentalView g={g} />}
+      </div>
+    );
+  }
 
   return (
     <div className="stack">
+      <CompetitionSwitch comp={comp} onChange={setComp} />
       <div className="segmented mobile-only">
         <button className={view === 'table' ? 'on' : ''} onClick={() => setView('table')}>
           Table
@@ -122,14 +141,15 @@ export function LeagueScreen({ g }: ScreenProps) {
             <h2 className="section-title desktop-only">Your fixtures</h2>
             {fixtures.map((f) => {
               const home = f.home === club.id;
-              const opp = g.clubs[home ? f.away : f.home];
+              const opp = anyClub(g, home ? f.away : f.home);
               const us = home ? f.homeGoals : f.awayGoals;
               const them = home ? f.awayGoals : f.homeGoals;
               const res = f.played ? (us! > them! ? 'W' : us! < them! ? 'L' : 'D') : '';
               return (
-                <div key={f.id} className={`fixture-row ${f.week === g.week ? 'now' : ''}`}>
+                <div key={f.key} className={`fixture-row ${f.week === g.week && !f.played ? 'now' : ''} ${f.tag ? 'cup' : ''}`} title={f.title || undefined}>
                   <span className="fx-week">W{f.week + 1}</span>
-                  <span className="fx-ha">{home ? 'H' : 'A'}</span>
+                  <span className="fx-ha">{f.neutral ? 'N' : home ? 'H' : 'A'}</span>
+                  {f.tag && <span className="fx-comp">{f.tag}</span>}
                   <Badge badge={opp.badge} kit={opp.kit} size={22} />
                   <span className="fx-opp">{opp.shortName}</span>
                   {f.played ? (
@@ -145,6 +165,25 @@ export function LeagueScreen({ g }: ScreenProps) {
           </div>
         )}
       </div>
+    </div>
+  );
+}
+
+type Competition = 'league' | 'cup' | 'continental';
+
+function CompetitionSwitch({ comp, onChange }: { comp: Competition; onChange: (c: Competition) => void }) {
+  const items: [Competition, string][] = [
+    ['league', 'League'],
+    ['cup', 'Cup'],
+    ['continental', 'Continental'],
+  ];
+  return (
+    <div className="segmented comp-switch" role="tablist" aria-label="Competition">
+      {items.map(([id, label]) => (
+        <button key={id} className={comp === id ? 'on' : ''} onClick={() => onChange(id)} role="tab" aria-selected={comp === id}>
+          {label}
+        </button>
+      ))}
     </div>
   );
 }

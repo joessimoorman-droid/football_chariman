@@ -12,6 +12,8 @@ import { HomeScreen } from './screens/HomeScreen';
 import { LeagueScreen } from './screens/LeagueScreen';
 import { SquadScreen } from './screens/SquadScreen';
 import { TransfersScreen } from './screens/TransfersScreen';
+import { VictoryScreen } from './Victory';
+import { closeVictory } from '../game/cups';
 
 export type Tab = 'home' | 'squad' | 'transfers' | 'league' | 'club' | 'finances';
 
@@ -50,6 +52,9 @@ export function GameShell({
   const [tab, setTab] = useState<Tab>('home');
   const club = playerClub(g);
   const group = playerGroup(g);
+  // Winning the Continental Champions Cup shows the victory screen once; then the career goes on.
+  const celebrating = !g.career && !!g.victory && !g.victory.seen;
+  const playing = !g.career && !celebrating;
   const kit1 = club.kit.primary;
   const kit2 = club.kit.secondary;
   const style = {
@@ -102,12 +107,27 @@ export function GameShell({
         )}
         {cloudStatus.state === 'conflict' && <CloudConflict g={g} cloud={cloudStatus.cloud} onKeepThisDevice={onKeepThisDevice} onUseCloud={onUseCloud} />}
         {g.career && <CareerOver g={g} onExit={onExit} />}
-        {!g.career && tab === 'home' && <HomeScreen g={g} update={update} goTo={setTab} />}
-        {!g.career && tab === 'squad' && <SquadScreen g={g} update={update} />}
-        {!g.career && tab === 'transfers' && <TransfersScreen g={g} update={update} />}
-        {!g.career && tab === 'league' && <LeagueScreen g={g} update={update} />}
-        {!g.career && tab === 'club' && <ClubScreen g={g} update={update} />}
-        {!g.career && tab === 'finances' && <FinancesScreen g={g} update={update} />}
+        {celebrating && (
+          <VictoryScreen
+            g={g}
+            onKeepPlaying={() => {
+              closeVictory(g);
+              setTab('home');
+              update();
+            }}
+            onExit={() => {
+              closeVictory(g);
+              update();
+              onExit();
+            }}
+          />
+        )}
+        {playing && tab === 'home' && <HomeScreen g={g} update={update} goTo={setTab} />}
+        {playing && tab === 'squad' && <SquadScreen g={g} update={update} />}
+        {playing && tab === 'transfers' && <TransfersScreen g={g} update={update} />}
+        {playing && tab === 'league' && <LeagueScreen g={g} update={update} />}
+        {playing && tab === 'club' && <ClubScreen g={g} update={update} />}
+        {playing && tab === 'finances' && <FinancesScreen g={g} update={update} />}
       </main>
 
       <nav className="tabbar six" aria-label="Sections">

@@ -99,3 +99,23 @@ export const SETUP = {
   budget: { Easy: 42, Normal: 32, Hard: 24 },
   sliderMax: 10,
 };
+
+export const CUPS = {
+  /** Domestic cup prize for winning a tie, by rounds still to come after it (0 = winning the final). Scaled by the nation's money. */
+  domesticWinPrize: [3_000_000, 1_000_000, 500_000, 250_000, 120_000, 60_000, 30_000, 15_000, 10_000, 8_000],
+  /** Cup crowds are a little bigger than league crowds. */
+  crowdBoost: 1.2,
+  /** Fitness players get back between a midweek cup match and the weekend. */
+  midweekRecovery: 8,
+  /** Clubs from the top tier that qualify for the Continental Champions Cup. */
+  continentalPlaces: 4,
+  /** Continental Champions Cup prize money (the same in every nation). */
+  continental: {
+    entry: 12_000_000,
+    groupWin: 2_000_000,
+    groupDraw: 700_000,
+    /** For reaching the last 16, the quarter-finals, the semi-finals and the final. */
+    reach: [6_000_000, 8_000_000, 10_000_000, 12_000_000],
+    champion: 5_000_000,
+  },
+};

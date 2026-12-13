@@ -44,10 +44,14 @@ npm run build    # production build in dist/
 - Board: if board trust and fan mood both hit rock bottom, the board asks you to resign. Refuse and fight on, or step down and see your career summary.
 - Youth academy: a yearly intake late in the season, sized and shaped by the academy level and the Head of Youth. Academy players don't count toward the squad; promote them or they leave at 19.
 
+- Domestic cup: every club in all five tiers, one-off ties played midweek, the lower-tier club at home, penalties after a draw and a neutral-ground final. Prize money grows round by round, and home ties bring a full gate.
+- Continental Champions Cup, the game's goal: the top 4 of the top tier meet 28 clubs from the other seven nations. Groups of four, two-legged last 16, quarter-finals and semi-finals, then a one-off final. Big prize money at every stage. Win it and the victory screen sums up your career, then you can keep playing.
+- Cups live under League → Cup and League → Continental, and cup ties show up in your fixtures and on the home screen.
+
 ## Tuning
 
 All balance numbers live in [`src/game/config.ts`](src/game/config.ts). Match strength uses the design doc's weighting: team rating 50%, chemistry 20%, manager 15%, morale and home advantage 15%, plus luck.
 
 ## Coming next
 
-Loans of players, the domestic cup, random events and the Continental Champions Cup.
+Random events.

@@ -16,6 +16,7 @@ import { scoutingWeek, regionCost, topUpPools } from './scouting';
 import { coachFactor, physioFactor, refreshStaffMarket } from './staff';
 import { askingPrice, EMBARGO_AFTER_WEEKS, refreshTransferList, generateBids, levelQuality, managerWishlist, playerValue, windowOpen } from './transfers';
 import { academySeasonStart, intakeWeek, youthIntake } from './academy';
+import { anyClub, cupSeasonNotes, playCupTies, setupCups } from './cups';
 import { endLoan, loanWageBill, nonLeagueWeek, playingClubId, returnFinishedLoans, trackLoanMatch, trainingFor } from './loanOut';
 import {
   adjustRelation, aiManagerChanges, maybePoach, relationFactor, topUpFreeManagers,
@@ -84,7 +85,7 @@ export function sideFor(state: GameState, clubId: number, squad?: Player[]): Sid
   return prepareSide(club, manager, squad ?? squadOf(state, clubId));
 }
 
-function addNews(state: GameState, title: string, body: string, tone: NewsItem['tone'] = 'neutral'): void {
+export function addNews(state: GameState, title: string, body: string, tone: NewsItem['tone'] = 'neutral'): void {
   state.news.unshift({ id: state.nextId++, week: state.week, season: state.season, title, body, tone });
   state.news = state.news.slice(0, 60);
 }
@@ -155,6 +156,7 @@ export function startSeason(state: GameState): void {
 
   const idx = squadIndex(state);
   setObjective(state, idx);
+  setupCups(state, rng);
 
   // Season tickets are paid up front.
   const club = playerClub(state);
@@ -190,7 +192,10 @@ export function playWeek(state: GameState): WeekReport {
   const idx = squadIndex(state);
   const club = playerClub(state);
   const pGroup = playerGroup(state);
-  club.finances.lastWeek = {};
+  if (state.midweekPlayed !== state.season * 100 + state.week) club.finances.lastWeek = {};
+  state.midweekPlayed = undefined;
+  // Cup ties come first, midweek. Normally the home screen has already played them.
+  playCupTies(state, rng, idx);
 
   let playerMatch: MatchResult | null = null;
   const groupResults: MatchResult[] = [];
@@ -292,7 +297,18 @@ export function playWeek(state: GameState): WeekReport {
   return { playerMatch, groupResults };
 }
 
-function updateClubAfterMatch(club: Club, scored: number, conceded: number): void {
+/** Play this week's midweek cup ties on their own, before the weekend's league matches. */
+export function playMidweek(state: GameState): WeekReport {
+  const rng = new Rng(state.rngState);
+  const idx = squadIndex(state);
+  playerClub(state).finances.lastWeek = {};
+  const cup = playCupTies(state, rng, idx);
+  state.midweekPlayed = state.season * 100 + state.week;
+  state.rngState = rng.state;
+  return { playerMatch: cup.playerMatch, groupResults: cup.results };
+}
+
+export function updateClubAfterMatch(club: Club, scored: number, conceded: number): void {
   const win = scored > conceded;
   const loss = scored < conceded;
   club.fanMood = Math.max(5, Math.min(100, club.fanMood + (win ? 4 : loss ? -4 : 0)));
@@ -357,12 +373,12 @@ function weeklyPlayerUpkeep(state: GameState, idx: Map<number, Player[]>, rng: R
   }
 }
 
-function reportPlayerMatch(state: GameState, m: MatchResult): void {
+export function reportPlayerMatch(state: GameState, m: MatchResult, competition?: string, neutral = false): void {
   const club = playerClub(state);
   const home = m.home === club.id;
   const us = home ? m.homeGoals : m.awayGoals;
   const them = home ? m.awayGoals : m.homeGoals;
-  const opp = state.clubs[home ? m.away : m.home];
+  const opp = anyClub(state, home ? m.away : m.home);
   const verb = us > them ? 'beat' : us < them ? 'lost to' : 'drew with';
   const score = `${us}-${them}`;
   const scorers = m.events
@@ -370,13 +386,13 @@ function reportPlayerMatch(state: GameState, m: MatchResult): void {
     .map((e) => state.players[e.playerId].lastName);
   addNews(
     state,
-    `${club.shortName} ${verb} ${opp.shortName} ${score}`,
-    (home ? `At home in front of ${m.attendance.toLocaleString()} fans. ` : 'Away from home. ') + (scorers.length ? `Scorers: ${scorers.join(', ')}.` : ''),
+    `${competition ? `${competition}: ` : ''}${club.shortName} ${verb} ${opp.shortName} ${score}`,
+    (neutral ? `At a neutral ground in front of ${m.attendance.toLocaleString()} fans. ` : home ? `At home in front of ${m.attendance.toLocaleString()} fans. ` : 'Away from home. ') + (scorers.length ? `Scorers: ${scorers.join(', ')}.` : ''),
     us > them ? 'good' : us < them ? 'bad' : 'neutral',
   );
   for (const e of m.events) {
     const p = state.players[e.playerId];
-    if (p.clubId !== club.id) continue;
+    if (!p || p.clubId !== club.id) continue;
     if (e.type === 'injury') addNews(state, `${fullName(p)} injured`, `Expected out for ${p.injuryWeeks} week${p.injuryWeeks === 1 ? '' : 's'}.`, 'bad');
     if (e.type === 'red') addNews(state, `${fullName(p)} suspended`, `Banned for the next ${p.banMatches} match${p.banMatches === 1 ? '' : 'es'}.`, 'bad');
   }
@@ -601,6 +617,7 @@ export function endSeason(state: GameState): void {
     objectiveMet: met,
     playoffNotes: [...(playoffNotes[pGroup.tier] ?? []), ...(pGroup.tier < 5 ? playoffNotes[pGroup.tier + 1] ?? [] : [])].filter((v, i, a) => a.indexOf(v) === i),
     movements,
+    cupNotes: cupSeasonNotes(state),
   };
   state.lastSeasonSummary = summary;
   state.phase = 'seasonEnd';
@@ -920,6 +937,18 @@ export function migrate(state: GameState): GameState {
   }
   // Saves from before rating progress was tracked start counting from now.
   for (const p of Object.values(state.players)) p.seasonStartRating ??= p.rating;
+  // Saves from before the cups: start them now if enough of the season is left, otherwise next season.
+  if (state.cup === undefined) {
+    if (state.phase === 'season') {
+      const rng = new Rng(state.rngState);
+      setupCups(state, rng, state.week + 1);
+      state.rngState = rng.state;
+    } else {
+      state.cup = null;
+      state.continental = null;
+    }
+  }
+  state.victory ??= null;
   return state;
 }
 

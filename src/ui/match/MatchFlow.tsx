@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useState } from 'react';
-import { playWeek, sideFor, type WeekReport } from '../../game/engine';
+import { playWeek, type WeekReport } from '../../game/engine';
+import { anyClub, anyPlayer, anySide, cupMatchesFor } from '../../game/cups';
 import { strength } from '../../game/match';
 import { initials, shortPlayerName } from '../../game/players';
-import type { Fixture, GameState, LineupEntry, MatchEvent, MatchResult, StrengthBreakdown } from '../../game/types';
+import type { GameState, LineupEntry, MatchEvent, MatchResult, Player, StrengthBreakdown } from '../../game/types';
 import { Avatar, Badge, MatchRatingPill, RatingPill, textOn } from '../common';
 import { ResultsList } from './ResultsList';
 import { playingClubId } from '../../game/loanOut';
@@ -20,27 +21,36 @@ const EVENT_ICON: Record<MatchEvent['type'], string> = {
   keeper: '🧤',
 };
 
-export function MatchFlow({ g, fixture, onDone }: { g: GameState; fixture: Fixture; onDone: () => void; update: () => void }) {
+/** A cup tie: played midweek on its own, before the weekend's league round. */
+export interface CupFlow {
+  label: string;
+  neutral: boolean;
+  play: () => WeekReport;
+}
+
+export function MatchFlow({ g, fixture, onDone, cup }: { g: GameState; fixture: { home: number; away: number }; onDone: () => void; update: () => void; cup?: CupFlow }) {
   const [stage, setStage] = useState<Stage>('pre');
   const [report, setReport] = useState<WeekReport | null>(null);
-  const home = g.clubs[fixture.home];
-  const away = g.clubs[fixture.away];
+  const home = anyClub(g, fixture.home);
+  const away = anyClub(g, fixture.away);
 
   // Lineups and strength as the managers see them before kick-off.
   const pre = useMemo(() => {
-    const hs = sideFor(g, home.id);
-    const as = sideFor(g, away.id);
+    const hs = anySide(g, home.id);
+    const as = anySide(g, away.id);
+    const players: Record<number, Player> = {};
+    for (const p of [...hs.squad, ...as.squad]) players[p.id] = p;
     return {
       home: hs.lineup.starters,
       away: as.lineup.starters,
-      hs: strength(hs, g.players, true),
-      as: strength(as, g.players, false),
+      hs: strength(hs, players, !cup?.neutral),
+      as: strength(as, players, false),
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const kickOff = (watch: boolean) => {
-    const r = playWeek(g);
+    const r = cup ? cup.play() : playWeek(g);
     setReport(r);
     setStage(watch ? 'live' : 'post');
   };
@@ -51,6 +61,7 @@ export function MatchFlow({ g, fixture, onDone }: { g: GameState; fixture: Fixtu
     <div className="matchday">
       {stage === 'pre' && (
         <div className="stack">
+          {cup && <div className="cup-banner">{cup.label}{cup.neutral ? ' · neutral ground' : ''}</div>}
           <Scoreboard g={g} homeId={home.id} awayId={away.id} label="Kick-off" />
           <StrengthCompare h={pre.hs} a={pre.as} />
           <div className="lineups">
@@ -73,7 +84,8 @@ export function MatchFlow({ g, fixture, onDone }: { g: GameState; fixture: Fixtu
       {stage === 'post' && match && (
         <div className="stack">
           <Scoreboard g={g} homeId={home.id} awayId={away.id} homeGoals={match.homeGoals} awayGoals={match.awayGoals} label="Full time" />
-          <EventList g={g} events={match.events.filter((e) => e.type === 'goal' || e.type === 'red')} />
+          {cup && <TieNote g={g} homeId={home.id} />}
+          <EventList g={g} homeId={home.id} awayId={away.id} events={match.events.filter((e) => e.type === 'goal' || e.type === 'red')} />
           <ManOfTheMatch g={g} match={match} />
           <div className="lineups">
             <LineupColumn g={g} entries={match.homeLineup} kitClub={home.id} match={match} />
@@ -88,7 +100,7 @@ export function MatchFlow({ g, fixture, onDone }: { g: GameState; fixture: Fixtu
 
       {stage === 'others' && report && (
         <div className="stack">
-          <h2>Around the league</h2>
+          <h2>{cup ? 'Around the cup' : 'Around the league'}</h2>
           <ResultsList g={g} results={report.groupResults} />
           <button className="btn primary big" onClick={onDone}>
             Done
@@ -100,8 +112,8 @@ export function MatchFlow({ g, fixture, onDone }: { g: GameState; fixture: Fixtu
 }
 
 function Scoreboard({ g, homeId, awayId, homeGoals, awayGoals, label }: { g: GameState; homeId: number; awayId: number; homeGoals?: number; awayGoals?: number; label: string }) {
-  const h = g.clubs[homeId];
-  const a = g.clubs[awayId];
+  const h = anyClub(g, homeId);
+  const a = anyClub(g, awayId);
   return (
     <div className="scoreboard">
       <div className="sb-team" style={{ background: h.kit.primary, color: textOn(h.kit.primary) }}>
@@ -146,11 +158,11 @@ function StrengthCompare({ h, a }: { h: StrengthBreakdown; a: StrengthBreakdown 
 }
 
 function LineupColumn({ g, entries, kitClub, match }: { g: GameState; entries: LineupEntry[]; kitClub: number; match?: MatchResult }) {
-  const kit = g.clubs[kitClub].kit;
+  const kit = anyClub(g, kitClub).kit;
   return (
     <div className="lineup-col">
       {entries.map((e) => {
-        const p = g.players[e.playerId];
+        const p = anyPlayer(g, e.playerId);
         if (!p) return null;
         const ev = match?.events.filter((x) => x.playerId === e.playerId || x.assistId === e.playerId || x.otherPlayerId === e.playerId) ?? [];
         const goals = ev.filter((x) => x.type === 'goal' && x.playerId === e.playerId).length;
@@ -181,9 +193,9 @@ function ManOfTheMatch({ g, match }: { g: GameState; match: MatchResult }) {
   const all = [...match.homeLineup, ...match.awayLineup];
   const best = all.reduce((b, e) => ((e.rating ?? 0) > (b.rating ?? 0) ? e : b), all[0]);
   if (!best) return null;
-  const p = g.players[best.playerId];
+  const p = anyPlayer(g, best.playerId);
   if (!p) return null;
-  const club = g.clubs[playingClubId(p)] ?? g.clubs[p.clubId];
+  const club = anyClub(g, playingClubId(p)) ?? anyClub(g, p.clubId);
   return (
     <div className="card motm">
       <Avatar text={initials(p)} kit={club.kit} size={44} />
@@ -199,7 +211,7 @@ function ManOfTheMatch({ g, match }: { g: GameState; match: MatchResult }) {
   );
 }
 
-function EventList({ g, events }: { g: GameState; events: MatchEvent[] }) {
+function EventList({ g, events, homeId, awayId }: { g: GameState; events: MatchEvent[]; homeId: number; awayId: number }) {
   if (events.length === 0) return null;
   return (
     <div className="events">
@@ -208,7 +220,7 @@ function EventList({ g, events }: { g: GameState; events: MatchEvent[] }) {
           <span className="ev-min">{e.minute}'</span>
           <span className="ev-icon">{EVENT_ICON[e.type]}</span>
           <span className="ev-text">{e.text}</span>
-          {e.type === 'goal' && <span className="ev-club">{g.clubs[g.players[e.playerId] ? playingClubId(g.players[e.playerId]) : 0]?.shortName}</span>}
+          {e.type === 'goal' && <span className="ev-club">{anyClub(g, e.side === 'home' ? homeId : awayId)?.shortName}</span>}
         </div>
       ))}
     </div>
@@ -269,4 +281,10 @@ function LiveMatch({ g, match, onFinish }: { g: GameState; match: MatchResult; o
       </div>
     </div>
   );
+}
+
+/** Aggregate score or penalties once a cup tie is decided. */
+function TieNote({ g, homeId }: { g: GameState; homeId: number }) {
+  const note = cupMatchesFor(g).find((m) => m.week === g.week && m.played && m.home === homeId)?.note;
+  return note ? <div className="cup-banner">{note}</div> : null;
 }

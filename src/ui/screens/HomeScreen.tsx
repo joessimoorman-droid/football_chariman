@@ -1,8 +1,10 @@
 import { useState } from 'react';
 import {
-  boardMood, nextPlayerFixture, objectiveLabel, ordinal, playerClub, playerFixtureThisWeek, playerGroup, playWeek, refuseResignation, resign,
+  boardMood, nextPlayerFixture, objectiveLabel, ordinal, playerClub, playerFixtureThisWeek, playerGroup, playMidweek, playWeek, refuseResignation, resign,
   type WeekReport,
 } from '../../game/engine';
+import { anyClub, countryName, cupMatchThisWeek, cupStatus, isForeign, nationOf, nextCupMatch, type CupMatch } from '../../game/cups';
+import { Flag } from '../Flag';
 import { computeTable } from '../../game/league';
 import type { Fixture } from '../../game/types';
 import { Bar, Badge, Card, textOn } from '../common';
@@ -18,6 +20,7 @@ import { PRESEASON_WEEKS } from '../../game/league';
 
 export function HomeScreen({ g, update, goTo }: ScreenProps & { goTo: (t: Tab) => void }) {
   const [flow, setFlow] = useState<Fixture | null>(null);
+  const [cupFlow, setCupFlow] = useState<CupMatch | null>(null);
   const [quietWeek, setQuietWeek] = useState<WeekReport | null>(null);
   const club = playerClub(g);
   const group = playerGroup(g);
@@ -26,9 +29,15 @@ export function HomeScreen({ g, update, goTo }: ScreenProps & { goTo: (t: Tab) =
   const next = g.phase === 'season' ? nextPlayerFixture(g) : undefined;
   const thisWeek = g.phase === 'season' ? playerFixtureThisWeek(g) : undefined;
   const preseason = g.week < 2;
+  const cupNow = g.phase === 'season' ? cupMatchThisWeek(g) : undefined;
+  const cupNext = g.phase === 'season' ? nextCupMatch(g) : undefined;
 
   const onContinue = () => {
     if (g.phase === 'seasonEnd') return;
+    if (cupNow) {
+      setCupFlow(cupNow);
+      return;
+    }
     if (thisWeek) {
       setFlow(thisWeek);
       return;
@@ -48,7 +57,9 @@ export function HomeScreen({ g, update, goTo }: ScreenProps & { goTo: (t: Tab) =
       <div className="home-main">
         {g.phase === 'seasonEnd' && <SeasonEnd g={g} update={update} />}
 
-        {g.phase === 'season' && next && opp && (
+        {cupNow && <CupMatchCard g={g} m={cupNow} />}
+
+        {g.phase === 'season' && !cupNow && next && opp && (
           <Card className="next-match" style={{ background: 'var(--kit1)', color: 'var(--kit1-text)' }}>
             <div className="next-label">{next.week === g.week ? 'This week' : `Week ${next.week + 1}`} · {group.name}</div>
             <div className="next-teams">
@@ -97,11 +108,33 @@ export function HomeScreen({ g, update, goTo }: ScreenProps & { goTo: (t: Tab) =
 
         {g.phase === 'season' && !g.resignRequest && (
           <button className="btn primary big continue" onClick={onContinue}>
-            {thisWeek ? 'Continue to match ▸' : preseason ? 'Continue pre-season ▸' : 'Continue to next week ▸'}
+            {cupNow ? 'Continue to cup match ▸' : thisWeek ? 'Continue to match ▸' : preseason ? 'Continue pre-season ▸' : 'Continue to next week ▸'}
           </button>
         )}
 
         <SeasonProgress g={g} onWindow={() => goTo('transfers')} />
+
+        {(g.cup || g.continental?.nationOf[club.id]) && (
+          <Card onClick={() => goTo('league')} className="cups-card">
+            <b>Cups</b>
+            {g.cup && (
+              <div className="small">
+                <span className="muted">{g.cup.name}:</span> {cupStatus(g, 'cup')}
+              </div>
+            )}
+            {g.continental?.nationOf[club.id] && (
+              <div className="small">
+                <span className="muted">{g.continental.name}:</span> {cupStatus(g, 'continental')}
+              </div>
+            )}
+            {cupNext && cupNext !== cupNow && cupNext.week > g.week && (
+              <div className="small" style={{ marginTop: 4, fontWeight: 700 }}>
+                Next: {cupNext.round}, week {cupNext.week + 1}, {cupNext.neutral ? 'neutral ground' : cupNext.home === club.id ? 'home' : 'away'} v{' '}
+                {anyClub(g, cupNext.home === club.id ? cupNext.away : cupNext.home).shortName}
+              </div>
+            )}
+          </Card>
+        )}
 
         {g.managers[club.managerId].name.endsWith('(caretaker)') && (
           <Card onClick={() => goTo('club')} style={{ borderLeft: '6px solid var(--bad)' }}>
@@ -176,6 +209,23 @@ export function HomeScreen({ g, update, goTo }: ScreenProps & { goTo: (t: Tab) =
         />
       )}
 
+      {cupFlow && (
+        <MatchFlow
+          g={g}
+          fixture={cupFlow}
+          cup={{
+            label: cupFlow.label,
+            neutral: cupFlow.neutral,
+            play: () => playMidweek(g),
+          }}
+          onDone={() => {
+            setCupFlow(null);
+            update();
+          }}
+          update={update}
+        />
+      )}
+
       {quietWeek && (
         <Sheet title={quietWeek.groupResults.length ? `Week ${g.week} results` : `Week ${g.week}`} onClose={() => setQuietWeek(null)}>
           {quietWeek.groupResults.length === 0 ? (
@@ -227,6 +277,40 @@ function SeasonProgress({ g, onWindow }: { g: GameState; onWindow: () => void })
       </div>
       <div className="small" style={{ marginTop: 4, fontWeight: 700 }}>
         {w.detail}
+      </div>
+    </Card>
+  );
+}
+
+function CupMatchCard({ g, m }: { g: GameState; m: CupMatch }) {
+  const club = playerClub(g);
+  const oppId = m.home === club.id ? m.away : m.home;
+  const opp = anyClub(g, oppId);
+  return (
+    <Card className="next-match cup-match" style={{ background: 'var(--kit1)', color: 'var(--kit1-text)' }}>
+      <div className="next-label">This week · midweek cup tie</div>
+      <div className="next-comp">{m.label}</div>
+      <div className="next-teams">
+        <div className="next-team">
+          <Badge badge={anyClub(g, m.home).badge} kit={anyClub(g, m.home).kit} size={56} />
+          <div className="next-name">{anyClub(g, m.home).shortName}</div>
+        </div>
+        <div className="next-vs">v</div>
+        <div className="next-team">
+          <Badge badge={anyClub(g, m.away).badge} kit={anyClub(g, m.away).kit} size={56} />
+          <div className="next-name">{anyClub(g, m.away).shortName}</div>
+        </div>
+      </div>
+      <div className="next-meta">
+        {m.neutral ? 'Neutral ground' : m.home === club.id ? 'Home' : 'Away'}
+        {isForeign(g, oppId) ? (
+          <>
+            {' · '}
+            {opp.shortName} are from {countryName(nationOf(g, oppId))} <Flag nation={nationOf(g, oppId)} width={18} />
+          </>
+        ) : g.groups.some((x) => x.clubIds.includes(oppId)) ? (
+          ` · ${opp.shortName} play in the ${g.groups.find((x) => x.clubIds.includes(oppId))!.name}`
+        ) : null}
       </div>
     </Card>
   );
