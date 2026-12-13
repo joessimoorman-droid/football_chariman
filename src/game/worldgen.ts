@@ -1,0 +1,220 @@
+import { managerWageFor, SETUP, TIER_QUALITY, TIER_SPREAD } from './config';
+import { TYPICAL_FANBASE } from './finance';
+import { NATIONS, groupLabel } from './nations';
+import { personName, shortName, uniqueClubName } from './names';
+import { createSquad } from './players';
+import { FORMATION_IDS } from './positions';
+import { Rng } from './rng';
+import type {
+  Badge, Club, Difficulty, GameState, Kit, LeagueGroup, Manager, ManagerStyle, NationId, Personality, Player, SetupSliders,
+} from './types';
+
+export const KIT_COLOURS = [
+  '#d62828', '#f77f00', '#fcbf49', '#2a9d8f', '#1d3557', '#457b9d', '#6a4c93', '#2b9348',
+  '#111111', '#ffffff', '#e5383b', '#0077b6', '#ffd60a', '#8d0801', '#9b5de5', '#00b4d8',
+];
+
+export const BADGE_SHAPES: Badge['shape'][] = ['shield', 'circle', 'diamond', 'square'];
+export const BADGE_ICONS = ['★', '♜', '⚑', '✦', '♞', '⚓', '☀', '♛', '⬢', '✚', '⚡', '❖'];
+
+export const PRESETS: Record<string, SetupSliders> = {
+  Balanced: { cash: 5, squad: 5, stadium: 5, training: 5, academy: 5, fanbase: 5, sponsors: 5 },
+  'Old Giant Fallen': { cash: 2, squad: 4, stadium: 9, training: 4, academy: 3, fanbase: 10, sponsors: 5 },
+  'Rich Upstart': { cash: 10, squad: 6, stadium: 2, training: 4, academy: 2, fanbase: 2, sponsors: 8 },
+  'Youth Factory': { cash: 3, squad: 3, stadium: 3, training: 8, academy: 10, fanbase: 3, sponsors: 3 },
+};
+
+export const SLIDER_LABELS: Record<keyof SetupSliders, string> = {
+  cash: 'Starting cash',
+  squad: 'Squad quality',
+  stadium: 'Stadium',
+  training: 'Training ground',
+  academy: 'Academy',
+  fanbase: 'Fanbase',
+  sponsors: 'Sponsor strength',
+};
+
+export function sliderTotal(s: SetupSliders): number {
+  return Object.values(s).reduce((a, b) => a + b, 0);
+}
+
+/** Scale a preset so it spends exactly the difficulty's budget. */
+export function fitToBudget(s: SetupSliders, difficulty: Difficulty): SetupSliders {
+  const budget = SETUP.budget[difficulty];
+  const keys = Object.keys(s) as (keyof SetupSliders)[];
+  const total = sliderTotal(s);
+  const out = { ...s };
+  for (const k of keys) out[k] = Math.min(SETUP.sliderMax, Math.floor((s[k] * budget) / total));
+  let left = budget - sliderTotal(out);
+  const order = [...keys].sort((a, b) => s[b] - s[a]);
+  let i = 0;
+  while (left > 0 && i < 100) {
+    const k = order[i % order.length];
+    if (out[k] < SETUP.sliderMax) {
+      out[k]++;
+      left--;
+    }
+    i++;
+  }
+  return out;
+}
+
+export function randomSliders(rng: Rng, difficulty: Difficulty): SetupSliders {
+  const s: SetupSliders = { cash: 0, squad: 0, stadium: 0, training: 0, academy: 0, fanbase: 0, sponsors: 0 };
+  const keys = Object.keys(s) as (keyof SetupSliders)[];
+  let left = SETUP.budget[difficulty];
+  while (left > 0) {
+    const k = rng.pick(keys);
+    if (s[k] < SETUP.sliderMax) {
+      s[k]++;
+      left--;
+    }
+  }
+  return s;
+}
+
+export interface NewGameOptions {
+  seed: number;
+  slot: number;
+  nation: NationId;
+  clubName: string;
+  town: string;
+  kit: Kit;
+  badge: Badge;
+  chairmanName: string;
+  difficulty: Difficulty;
+  sliders: SetupSliders;
+}
+
+const STYLES: ManagerStyle[] = ['Attacking', 'Defensive', 'Possession', 'Counter', 'Youth developer'];
+const PERSONALITIES: Personality[] = ['Team player', 'Leader', 'Ego', 'Mercenary', 'Loyal', 'Hothead'];
+
+export function createManager(rng: Rng, id: number, nation: NationId, quality: number): Manager {
+  const n = personName(rng, nation);
+  const q = Math.max(15, Math.min(95, quality));
+  return {
+    id,
+    name: `${n.first} ${n.last}`,
+    age: rng.int(36, 64),
+    quality: q,
+    style: rng.pick(STYLES),
+    formation: rng.pick(FORMATION_IDS),
+    personality: rng.pick(PERSONALITIES),
+    wage: managerWageFor(q),
+  };
+}
+
+function randomKit(rng: Rng): Kit {
+  const primary = rng.pick(KIT_COLOURS);
+  let secondary = rng.pick(KIT_COLOURS);
+  while (secondary === primary) secondary = rng.pick(KIT_COLOURS);
+  return { primary, secondary };
+}
+
+export function emptyFinances(balance: number, ticketPrice: number): Club['finances'] {
+  return { balance, ticketPrice, season: {}, lastWeek: {}, history: [] };
+}
+
+/** Generate the chosen nation's 5 tiers of fictional clubs, with squads and managers. */
+export function createWorld(opts: NewGameOptions): GameState {
+  const rng = new Rng(opts.seed);
+  let nextId = 1;
+  const newId = () => nextId++;
+  const nation = NATIONS[opts.nation];
+  const clubs: Record<number, Club> = {};
+  const players: Record<number, Player> = {};
+  const managers: Record<number, Manager> = {};
+  const groups: LeagueGroup[] = [];
+  const usedNames = new Set<string>([opts.clubName]);
+
+  for (const rule of nation.tiers) {
+    rule.groupNames.forEach((_, gi) => {
+      const group: LeagueGroup = {
+        id: `${opts.nation}-${rule.tier}-${gi}`,
+        name: groupLabel(rule, gi),
+        tier: rule.tier,
+        clubIds: [],
+        fixtures: [],
+      };
+      for (let c = 0; c < rule.size; c++) {
+        const isPlayer = rule.tier === 5 && gi === 0 && c === 0;
+        const id = newId();
+        const named = isPlayer ? { name: opts.clubName, town: opts.town } : uniqueClubName(rng, opts.nation, usedNames);
+        const quality = TIER_QUALITY[rule.tier] + nation.strength + rng.normal() * TIER_SPREAD * 0.6;
+        const fanbase = Math.round(TYPICAL_FANBASE[rule.tier] * rng.range(0.55, 1.7));
+        const reputation = Math.round(Math.max(5, Math.min(95, [0, 80, 62, 47, 35, 24][rule.tier] + (quality - TIER_QUALITY[rule.tier]) * 1.5 + rng.normal() * 3)));
+        const managerId = newId();
+        managers[managerId] = createManager(rng, managerId, opts.nation, quality + rng.normal() * 6);
+
+        const club: Club = {
+          id,
+          name: named.name,
+          shortName: shortName(named.name, named.town),
+          town: named.town,
+          kit: isPlayer ? opts.kit : randomKit(rng),
+          badge: isPlayer ? opts.badge : { shape: rng.pick(BADGE_SHAPES), icon: rng.pick(BADGE_ICONS) },
+          reputation,
+          fanbase,
+          fanMood: 60,
+          stadiumCapacity: Math.round(fanbase * rng.range(1.1, 1.9) / 100) * 100,
+          managerId,
+          isPlayer,
+          finances: emptyFinances(0, [0, 48, 30, 22, 15, 10][rule.tier]),
+          sponsorStrength: 5,
+          trainingGround: Math.max(1, Math.min(10, Math.round(6 - rule.tier + rng.range(0, 3)))),
+          academy: Math.max(1, Math.min(10, Math.round(6 - rule.tier + rng.range(0, 3)))),
+          history: [],
+        };
+
+        let squadQuality = quality;
+        if (isPlayer) {
+          const s = opts.sliders;
+          squadQuality = TIER_QUALITY[5] + nation.strength + (s.squad - 5) * 1.3;
+          club.finances.balance = 40_000 + s.cash * 45_000;
+          club.stadiumCapacity = 1000 + s.stadium * 450;
+          club.fanbase = 500 + s.fanbase * 280;
+          club.sponsorStrength = s.sponsors;
+          club.trainingGround = 1 + Math.round(s.training * 0.9);
+          club.academy = 1 + Math.round(s.academy * 0.9);
+          club.reputation = 18 + Math.round((s.fanbase + s.stadium) / 2);
+          managers[managerId] = createManager(rng, managerId, opts.nation, TIER_QUALITY[5] + nation.strength + rng.normal() * 3);
+        }
+
+        const squad = createSquad(rng, newId, id, opts.nation, squadQuality);
+        for (const p of squad) players[p.id] = p;
+        clubs[id] = club;
+        group.clubIds.push(id);
+      }
+      groups.push(group);
+    });
+  }
+
+  const playerClub = Object.values(clubs).find((c) => c.isPlayer)!;
+
+  return {
+    version: 1,
+    slot: opts.slot,
+    savedAt: Date.now(),
+    rngState: rng.state,
+    nation: opts.nation,
+    chairmanName: opts.chairmanName,
+    difficulty: opts.difficulty,
+    playerClubId: playerClub.id,
+    season: 2026,
+    week: 0,
+    seasonWeeks: 0,
+    phase: 'season',
+    clubs,
+    players,
+    managers,
+    groups,
+    news: [],
+    lastResults: [],
+    lastPlayerMatch: null,
+    boardTrust: 60,
+    objective: 1,
+    lastSeasonSummary: null,
+    settings: { currency: nation.defaultCurrency, wagePeriod: 'week' },
+    nextId,
+  };
+}

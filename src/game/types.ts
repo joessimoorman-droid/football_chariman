@@ -1,0 +1,245 @@
+// Core data types for the game state. Everything here must be plain JSON so
+// that a save can be written straight to IndexedDB.
+
+export type NationId = 'ENG' | 'ESP' | 'GER' | 'ITA' | 'FRA' | 'NED' | 'POR' | 'BEL';
+
+export type Position =
+  | 'GK' | 'CD' | 'LB' | 'RB' | 'LWB' | 'RWB'
+  | 'CDM' | 'CM' | 'CAM' | 'LM' | 'RM' | 'LW' | 'RW' | 'ST';
+
+export type Personality = 'Team player' | 'Leader' | 'Ego' | 'Mercenary' | 'Loyal' | 'Hothead';
+
+export type Trait = 'Leader' | 'Injury prone' | 'Iron man' | 'Big game player' | 'Late bloomer' | 'Fan favourite';
+
+export type ManagerStyle = 'Attacking' | 'Defensive' | 'Possession' | 'Counter' | 'Youth developer';
+
+export type Difficulty = 'Easy' | 'Normal' | 'Hard';
+
+export type Currency = '€' | '£' | '$';
+export type WagePeriod = 'week' | 'month' | 'year';
+
+export interface Player {
+  id: number;
+  clubId: number;
+  firstName: string;
+  lastName: string;
+  age: number;
+  nationality: string; // nation code or 'RoW'
+  language: string;
+  positions: Position[]; // first is the main position
+  rating: number; // 1-100, true value
+  potential: number; // hidden
+  growthCurve: number; // -1..1: negative peaks early, positive late
+  personality: Personality;
+  traits: Trait[];
+  fitness: number; // 0-100
+  morale: number; // 0-100
+  wage: number; // per week
+  injuryWeeks: number;
+  banMatches: number;
+  yellows: number;
+  seasonApps: number;
+  seasonGoals: number;
+  seasonAssists: number;
+  seasonRatingSum: number;
+  /** Starts the player expects out of the club's league matches, as a share 0-1. */
+  expectedPlaytime: number;
+  recentStarts: number; // rolling, decays each week
+}
+
+export interface Manager {
+  id: number;
+  name: string;
+  age: number;
+  quality: number; // 1-100
+  style: ManagerStyle;
+  formation: FormationId;
+  personality: Personality;
+  wage: number;
+}
+
+export type FormationId = '4-4-2' | '4-3-3' | '4-2-3-1' | '3-5-2' | '5-3-2';
+
+export interface Kit {
+  primary: string;
+  secondary: string;
+}
+
+export interface Badge {
+  shape: 'shield' | 'circle' | 'diamond' | 'square';
+  icon: string; // a single emoji-free glyph from a fixed list
+}
+
+export interface ClubFinances {
+  balance: number;
+  ticketPrice: number;
+  /** Totals for the current season, by category. */
+  season: Record<string, number>;
+  lastWeek: Record<string, number>;
+  history: { season: number; income: number; spend: number; balance: number }[];
+}
+
+export interface Club {
+  id: number;
+  name: string;
+  shortName: string;
+  town: string;
+  kit: Kit;
+  badge: Badge;
+  reputation: number; // 1-100
+  fanbase: number; // number of fans
+  fanMood: number; // 0-100
+  stadiumCapacity: number;
+  managerId: number;
+  isPlayer: boolean;
+  /** Cash and sponsor strength only matter in detail for the player club. */
+  finances: ClubFinances;
+  sponsorStrength: number; // 0-10 setup slider
+  trainingGround: number; // 1-10
+  academy: number; // 1-10
+  history: { season: number; tier: number; position: number; group: string }[];
+}
+
+export interface Fixture {
+  id: number;
+  week: number;
+  home: number;
+  away: number;
+  played: boolean;
+  homeGoals?: number;
+  awayGoals?: number;
+}
+
+export interface LeagueGroup {
+  id: string; // e.g. ENG-5-A
+  name: string;
+  tier: number;
+  clubIds: number[];
+  fixtures: Fixture[];
+}
+
+export interface TableRow {
+  clubId: number;
+  played: number;
+  won: number;
+  drawn: number;
+  lost: number;
+  gf: number;
+  ga: number;
+  points: number;
+  form: ('W' | 'D' | 'L')[];
+}
+
+export interface MatchEvent {
+  minute: number;
+  type: 'goal' | 'disallowed' | 'yellow' | 'red' | 'sub' | 'injury' | 'chance';
+  side: 'home' | 'away';
+  playerId: number;
+  assistId?: number;
+  otherPlayerId?: number; // the player coming on for a sub
+  text: string;
+}
+
+export interface LineupEntry {
+  playerId: number;
+  slot: Position;
+  rating?: number; // match rating 1-10
+}
+
+export interface MatchResult {
+  fixtureId: number;
+  groupId: string;
+  week: number;
+  home: number;
+  away: number;
+  homeGoals: number;
+  awayGoals: number;
+  events: MatchEvent[];
+  homeLineup: LineupEntry[];
+  awayLineup: LineupEntry[];
+  homeSubs: number[];
+  awaySubs: number[];
+  attendance: number;
+  /** Strength breakdown shown on the match screen. */
+  homeStrength: StrengthBreakdown;
+  awayStrength: StrengthBreakdown;
+  /** Minutes each player was on the pitch. */
+  minutes?: Record<number, number>;
+}
+
+export interface StrengthBreakdown {
+  rating: number;
+  chemistry: number;
+  manager: number;
+  moraleHome: number;
+  total: number;
+}
+
+export interface NewsItem {
+  id: number;
+  week: number;
+  season: number;
+  title: string;
+  body: string;
+  tone: 'good' | 'bad' | 'neutral';
+}
+
+export interface SeasonSummary {
+  season: number;
+  tier: number;
+  groupName: string;
+  position: number;
+  outcome: 'promoted' | 'relegated' | 'stayed' | 'champions';
+  objective: string;
+  objectiveMet: boolean;
+  playoffNotes: string[];
+  movements: string[];
+}
+
+export interface Settings {
+  currency: Currency;
+  wagePeriod: WagePeriod;
+}
+
+export interface SetupSliders {
+  cash: number;
+  squad: number;
+  stadium: number;
+  training: number;
+  academy: number;
+  fanbase: number;
+  sponsors: number;
+}
+
+export type Phase = 'season' | 'seasonEnd';
+
+export interface GameState {
+  version: number;
+  slot: number;
+  savedAt: number;
+  rngState: number;
+  nation: NationId;
+  chairmanName: string;
+  difficulty: Difficulty;
+  playerClubId: number;
+  season: number; // starting year, e.g. 2026
+  week: number; // 0-based week within the season calendar
+  seasonWeeks: number;
+  phase: Phase;
+  clubs: Record<number, Club>;
+  players: Record<number, Player>;
+  managers: Record<number, Manager>;
+  groups: LeagueGroup[];
+  news: NewsItem[];
+  lastResults: MatchResult[]; // last week's results for the player's tier
+  lastPlayerMatch: MatchResult | null;
+  boardTrust: number; // 0-100
+  objective: ObjectiveLevel;
+  lastSeasonSummary: SeasonSummary | null;
+  /** Next season's league membership, worked out at season end. */
+  pendingGroups?: Record<string, number[]> | null;
+  settings: Settings;
+  nextId: number;
+}
+
+export type ObjectiveLevel = 0 | 1 | 2 | 3 | 4; // avoid relegation .. promotion
