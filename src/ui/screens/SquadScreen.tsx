@@ -8,6 +8,10 @@ import type { Player } from '../../game/types';
 import { NATIONS } from '../../game/nations';
 import { Avatar, Bar, Card, RatingPill, Sheet } from '../common';
 import { Flag } from '../Flag';
+import { band, potentialText } from '../../game/scouting';
+import { releaseCost, releasePlayer } from '../../game/transfers';
+import { formatMoney } from '../../game/engine';
+import { Negotiation } from '../transfers/Negotiation';
 import type { ScreenProps } from '../GameShell';
 
 const LINES: { id: Line; label: string }[] = [
@@ -17,7 +21,7 @@ const LINES: { id: Line; label: string }[] = [
   { id: 'ATT', label: 'Attackers' },
 ];
 
-export function SquadScreen({ g }: ScreenProps) {
+export function SquadScreen({ g, update }: ScreenProps) {
   const club = playerClub(g);
   const manager = g.managers[club.managerId];
   const squad = squadOf(g, club.id).sort((a, b) => b.rating - a.rating);
@@ -81,12 +85,27 @@ export function SquadScreen({ g }: ScreenProps) {
         );
       })}
 
-      {selected && <PlayerSheet g={g} p={selected} squad={squad} onClose={() => setSelected(null)} />}
+      {selected && <PlayerSheet g={g} p={selected} squad={squad} update={update} onClose={() => setSelected(null)} />}
     </div>
   );
 }
 
-function PlayerSheet({ g, p, squad, onClose }: { g: ScreenProps['g']; p: Player; squad: Player[]; onClose: () => void }) {
+function PlayerSheet({ g, p, squad, update, onClose }: { g: ScreenProps['g']; p: Player; squad: Player[]; update: () => void; onClose: () => void }) {
+  const [renewing, setRenewing] = useState(false);
+  const [releasing, setReleasing] = useState(false);
+  if (renewing)
+    return (
+      <Negotiation
+        g={g}
+        p={p}
+        renewal
+        onClose={() => setRenewing(false)}
+        onDone={() => {
+          update();
+          setRenewing(false);
+        }}
+      />
+    );
   const club = g.clubs[p.clubId];
   const manager = g.managers[club.managerId];
   const chem = playerChemistry(p, squad, manager);
@@ -115,9 +134,7 @@ function PlayerSheet({ g, p, squad, onClose }: { g: ScreenProps['g']; p: Player;
         </div>
         <RatingPill value={p.rating} />
       </div>
-      <div className="muted small">
-        Exact ratings are shown for your own players. Scouting bands for other clubs' players arrive with transfers.
-      </div>
+      <div className="muted small">Potential (Head of Youth's estimate): {potentialText(band(g, p))}</div>
 
       <div className="grid-3">
         <div className="stat">
@@ -157,10 +174,50 @@ function PlayerSheet({ g, p, squad, onClose }: { g: ScreenProps['g']; p: Player;
         ))}
       </div>
 
-      <div className="muted small">
-        Wage {formatWage(g, p.wage)}
-        {!isAvailable(p) && ' · Not available for selection'}
+      <h3>Contract</h3>
+      <div className="kv">
+        <span>Wage</span>
+        <b>{formatWage(g, p.wage)}</b>
       </div>
+      <div className="kv">
+        <span>Years left</span>
+        <b>{p.contractYears}{p.contractYears === 1 ? ' (leaves for free next summer)' : ''}</b>
+      </div>
+      {p.releaseClause && (
+        <div className="kv">
+          <span>Release clause</span>
+          <b>{formatMoney(g, p.releaseClause)}</b>
+        </div>
+      )}
+      {!isAvailable(p) && <div className="muted small">Not available for selection.</div>}
+      <div className="btn-row">
+        <button className="btn" onClick={() => setRenewing(true)}>
+          New contract
+        </button>
+        <button className="btn ghost" onClick={() => setReleasing(true)}>
+          Release
+        </button>
+      </div>
+      {releasing && (
+        <div className="notice bad">
+          Releasing {p.lastName} costs {formatMoney(g, releaseCost(p))} (half the wages left on the contract).
+          <div className="btn-row" style={{ marginTop: 8 }}>
+            <button
+              className="btn danger"
+              onClick={() => {
+                releasePlayer(g, p.id);
+                update();
+                onClose();
+              }}
+            >
+              Release
+            </button>
+            <button className="btn" onClick={() => setReleasing(false)}>
+              Keep
+            </button>
+          </div>
+        </div>
+      )}
     </Sheet>
   );
 }

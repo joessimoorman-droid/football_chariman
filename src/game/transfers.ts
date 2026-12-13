@@ -1,0 +1,419 @@
+import { roundNice, SQUAD, TIER_QUALITY, wageFor } from './config';
+import { addMoney } from './finance';
+import { PRESEASON_WEEKS } from './league';
+import { leagueWeeks, NATIONS } from './nations';
+import { createPlayer, fullName, setExpectations } from './players';
+import { FORMATIONS, lineOf } from './positions';
+import type { Rng } from './rng';
+import { clubLabel, regionName, ROW } from './scouting';
+import type { GameState, IncomingBid, Player, Position } from './types';
+
+// ---------- windows and limits ----------
+
+export const SUMMER_WINDOW_WEEKS = 6;
+export const WINTER_WINDOW_WEEKS = 4;
+export const EMBARGO_AFTER_WEEKS = 8;
+
+export function winterStart(state: GameState): number {
+  return PRESEASON_WEEKS + Math.floor(leagueWeeks(state.nation) / 2);
+}
+
+export function windowOpen(state: GameState): boolean {
+  if (state.phase === 'seasonEnd') return true;
+  if (state.week < SUMMER_WINDOW_WEEKS) return true;
+  const w = winterStart(state);
+  return state.week >= w && state.week < w + WINTER_WINDOW_WEEKS;
+}
+
+export function windowText(state: GameState): string {
+  if (state.phase === 'seasonEnd') return 'Summer window is open';
+  if (state.week < SUMMER_WINDOW_WEEKS) return `Summer window closes after week ${SUMMER_WINDOW_WEEKS}`;
+  const w = winterStart(state);
+  if (state.week < w) return `Window closed. Winter window opens in week ${w + 1}`;
+  if (state.week < w + WINTER_WINDOW_WEEKS) return `Winter window closes after week ${w + WINTER_WINDOW_WEEKS}`;
+  return 'Window closed until the summer';
+}
+
+export function underEmbargo(state: GameState): boolean {
+  return state.overdraftWeeks >= EMBARGO_AFTER_WEEKS;
+}
+
+function playerTier(state: GameState): number {
+  return state.groups.find((g) => g.clubIds.includes(state.playerClubId))!.tier;
+}
+
+/** Typical rating at the player club's current level. */
+export function levelQuality(state: GameState): number {
+  return TIER_QUALITY[playerTier(state)] + NATIONS[state.nation].strength;
+}
+
+function tierOfPlayer(state: GameState, p: Player): number {
+  if (p.clubId > 0) return state.groups.find((g) => g.clubIds.includes(p.clubId))?.tier ?? 5;
+  return p.abroadTier ?? 5;
+}
+
+// ---------- prices ----------
+
+export function playerValue(p: Player): number {
+  const age = p.age <= 21 ? 1.5 : p.age <= 24 ? 1.3 : p.age <= 28 ? 1 : p.age <= 30 ? 0.75 : p.age <= 32 ? 0.5 : 0.3;
+  const growth = p.age <= 24 ? 1 + Math.max(0, p.potential - p.rating) / 40 : 1;
+  const contract = p.contractYears <= 1 ? 0.6 : p.contractYears === 2 ? 0.85 : 1;
+  return roundNice(wageFor(p.rating) * 52 * 1.6 * age * growth * contract);
+}
+
+/** What the selling club wants. Free agents cost nothing; a release clause caps the price. */
+export function askingPrice(state: GameState, p: Player): number {
+  if (p.clubId === 0 && !p.abroadClub) return 0;
+  let ask = playerValue(p) * 1.2;
+  if (p.clubId > 0) {
+    // Clubs hold on to their key players.
+    const squad = Object.values(state.players).filter((x) => x.clubId === p.clubId).sort((a, b) => b.rating - a.rating);
+    if (squad.indexOf(p) < 5) ask *= 1.3;
+  }
+  ask = roundNice(ask);
+  if (p.releaseClause && p.releaseClause < ask) return p.releaseClause;
+  return ask;
+}
+
+export function wageDemand(state: GameState, p: Player, renewal = false): number {
+  let w = wageFor(p.rating) * 1.1;
+  if (p.personality === 'Mercenary') w *= 1.3;
+  if (p.personality === 'Loyal' && renewal) w *= 0.9;
+  if (!renewal) {
+    const drop = Math.max(0, playerTier(state) - tierOfPlayer(state, p));
+    w *= 1 + drop * 0.15;
+    w = Math.max(w, p.wage * 1.05);
+  } else {
+    w = Math.max(w, p.wage);
+  }
+  return roundNice(w);
+}
+
+export function preferredYears(p: Player): number {
+  return p.age <= 23 ? 5 : p.age <= 27 ? 4 : p.age <= 30 ? 3 : p.age <= 32 ? 2 : 1;
+}
+
+/** Players far above the club's level won't talk. */
+export function refusesToTalk(state: GameState, p: Player): string | null {
+  const club = state.clubs[state.playerClubId];
+  const limit = levelQuality(state) + 12 + club.reputation / 8;
+  if (p.rating > limit) return `${p.lastName} isn't interested in joining a club of your stature yet.`;
+  return null;
+}
+
+// ---------- negotiations ----------
+
+export interface FeeTalk {
+  playerId: number;
+  asking: number;
+  round: number;
+  counter?: number;
+  status: 'open' | 'agreed' | 'collapsed';
+  agreedFee?: number;
+  sellOnPct: number;
+  message: string;
+}
+
+export function startFeeTalk(state: GameState, p: Player): FeeTalk {
+  const asking = askingPrice(state, p);
+  return { playerId: p.id, asking, round: 0, status: asking === 0 ? 'agreed' : 'open', agreedFee: asking === 0 ? 0 : undefined, sellOnPct: 0, message: '' };
+}
+
+/** The selling club answers an offer. Three rounds, then they stop talking. */
+export function offerFee(state: GameState, talk: FeeTalk, offer: number, sellOnPct: number): FeeTalk {
+  const p = state.players[talk.playerId];
+  const seller = clubLabel(state, p);
+  const target = talk.asking * (1 - (sellOnPct / 100) * 0.5);
+  const round = talk.round + 1;
+  if (p.releaseClause && offer >= p.releaseClause) {
+    return { ...talk, round, status: 'agreed', agreedFee: offer, sellOnPct, message: `${seller} have to accept: the offer meets the release clause.` };
+  }
+  if (offer >= target * 0.97) {
+    return { ...talk, round, status: 'agreed', agreedFee: offer, sellOnPct, message: `${seller} accept your offer.` };
+  }
+  if (round >= 3) {
+    return { ...talk, round, status: 'collapsed', sellOnPct, message: `${seller} end the talks. Try again in a later window.` };
+  }
+  if (offer < target * 0.55) {
+    return { ...talk, round, counter: roundNice(target), sellOnPct, message: `${seller} call that offer insulting. They want ${'⁠'}their full price.` };
+  }
+  const counter = roundNice(Math.max(offer, target - (target - offer) * 0.3 * round));
+  return { ...talk, round, counter, sellOnPct, message: `${seller} say no, but would take a little less than they asked.` };
+}
+
+export interface ContractOffer {
+  wage: number;
+  signingFee: number;
+  years: number;
+  releaseClause?: number;
+}
+
+export interface ContractTalk {
+  playerId: number;
+  renewal: boolean;
+  demandWage: number;
+  demandSigning: number;
+  years: number;
+  round: number;
+  status: 'open' | 'agreed' | 'walked';
+  message: string;
+}
+
+export function startContractTalk(state: GameState, p: Player, renewal = false): ContractTalk {
+  const demandWage = wageDemand(state, p, renewal);
+  return {
+    playerId: p.id,
+    renewal,
+    demandWage,
+    demandSigning: renewal ? roundNice(demandWage * 4) : roundNice(demandWage * 10),
+    years: preferredYears(p),
+    round: 0,
+    status: 'open',
+    message: '',
+  };
+}
+
+function contractScore(talk: ContractTalk, o: ContractOffer): number {
+  const years = Math.max(1, o.years);
+  const asked = talk.demandWage * 52 * years + talk.demandSigning;
+  const offered = o.wage * 52 * years + o.signingFee;
+  let score = offered / asked;
+  score -= Math.abs(o.years - talk.years) * 0.04;
+  if (o.releaseClause) score += 0.04;
+  return score;
+}
+
+/** The agent answers: accept, counter or walk away. Three rounds at most. */
+export function offerContract(state: GameState, talk: ContractTalk, o: ContractOffer): ContractTalk {
+  const p = state.players[talk.playerId];
+  const round = talk.round + 1;
+  const score = contractScore(talk, o);
+  if (score >= 1) return { ...talk, round, status: 'agreed', message: `${p.lastName}'s agent accepts. Deal agreed!` };
+  if (round >= 3 || score < 0.7) {
+    return { ...talk, round, status: 'walked', message: score < 0.7 ? `${p.lastName}'s agent walks out: that offer is nowhere near.` : `${p.lastName}'s agent has had enough and walks away.` };
+  }
+  const demandWage = roundNice(talk.demandWage - (talk.demandWage - o.wage) * 0.35);
+  const demandSigning = roundNice(talk.demandSigning - Math.max(0, talk.demandSigning - o.signingFee) * 0.35);
+  return { ...talk, round, demandWage: Math.max(o.wage, demandWage), demandSigning, message: `${p.lastName}'s agent wants a bit more. Final rounds are coming.` };
+}
+
+// ---------- completing deals ----------
+
+export function canBuy(state: GameState, totalCost: number): string | null {
+  if (!windowOpen(state)) return 'The transfer window is closed.';
+  if (underEmbargo(state)) return 'The club is under a transfer embargo until the bank balance is back above zero.';
+  const squad = Object.values(state.players).filter((p) => p.clubId === state.playerClubId).length;
+  if (squad >= SQUAD.maxSize) return `Your squad is full (${SQUAD.maxSize} players). Sell or release someone first.`;
+  if (state.clubs[state.playerClubId].finances.balance < totalCost) return "You can't afford this deal.";
+  return null;
+}
+
+function news(state: GameState, title: string, body: string, tone: 'good' | 'bad' | 'neutral' = 'neutral'): void {
+  state.news.unshift({ id: state.nextId++, week: state.week, season: state.season, title, body, tone });
+  state.news = state.news.slice(0, 60);
+}
+
+/** Make sure an AI club never drops below a playable squad after selling. */
+function refillClub(state: GameState, rng: Rng, clubId: number, position: Position): void {
+  const squad = Object.values(state.players).filter((p) => p.clubId === clubId);
+  if (squad.length >= 18) return;
+  const tier = state.groups.find((g) => g.clubIds.includes(clubId))?.tier ?? 5;
+  const p = createPlayer(rng, { id: state.nextId++, clubId, nation: state.nation, position, rating: TIER_QUALITY[tier] + NATIONS[state.nation].strength - 2 });
+  state.players[p.id] = p;
+  setExpectations([...squad, p]);
+}
+
+export function signPlayer(state: GameState, rng: Rng, playerId: number, fee: number, sellOnPct: number, c: ContractOffer): string | null {
+  const p = state.players[playerId];
+  const err = canBuy(state, fee + c.signingFee);
+  if (err) return err;
+  const club = state.clubs[state.playerClubId];
+  const from = clubLabel(state, p);
+  const fromClubId = p.clubId;
+  if (fee > 0) addMoney(club, 'Transfer fees', -fee);
+  if (c.signingFee > 0) addMoney(club, 'Signing fees', -c.signingFee);
+  p.clubId = club.id;
+  p.abroadClub = undefined;
+  p.abroadTier = undefined;
+  p.wage = c.wage;
+  p.contractYears = c.years;
+  p.releaseClause = c.releaseClause;
+  p.sellOnPct = sellOnPct || undefined;
+  p.morale = 75;
+  p.recentStarts = 0;
+  delete state.scouting.known[p.id];
+  state.scouting.shortlist = state.scouting.shortlist.filter((id) => id !== p.id);
+  setExpectations(Object.values(state.players).filter((x) => x.clubId === club.id));
+  if (fromClubId > 0) refillClub(state, rng, fromClubId, p.positions[0]);
+  state.transferLog.unshift({ season: state.season, week: state.week, playerName: fullName(p), fromName: from, toName: club.name, fee, direction: 'in' });
+  news(state, `${fullName(p)} signs!`, `${p.positions[0]}, ${p.age}, joins from ${from}${fee ? ` for ${fee.toLocaleString()}` : ' on a free'}. ${c.years}-year contract.`, 'good');
+  return null;
+}
+
+export function renewContract(state: GameState, playerId: number, c: ContractOffer): string | null {
+  const p = state.players[playerId];
+  const club = state.clubs[state.playerClubId];
+  if (club.finances.balance < c.signingFee) return "You can't afford the signing fee.";
+  if (c.signingFee > 0) addMoney(club, 'Signing fees', -c.signingFee);
+  p.wage = c.wage;
+  p.contractYears = c.years;
+  p.releaseClause = c.releaseClause;
+  p.morale = Math.min(100, p.morale + 8);
+  news(state, `${fullName(p)} signs a new contract`, `${c.years} more years at the club.`, 'good');
+  return null;
+}
+
+/** Pay half of the wages left on the contract and let the player go. */
+export function releaseCost(p: Player): number {
+  return Math.round(p.wage * 52 * Math.max(1, p.contractYears) * 0.5);
+}
+
+export function releasePlayer(state: GameState, playerId: number): void {
+  const p = state.players[playerId];
+  const club = state.clubs[state.playerClubId];
+  addMoney(club, 'Transfer fees', -releaseCost(p));
+  p.clubId = 0;
+  p.contractYears = 0;
+  p.sellOnPct = undefined;
+  p.releaseClause = undefined;
+  news(state, `${fullName(p)} released`, 'The player leaves as a free agent.', 'neutral');
+}
+
+function sellPlayer(state: GameState, p: Player, buyerId: number, buyerName: string, fee: number): void {
+  const club = state.clubs[state.playerClubId];
+  addMoney(club, 'Player sales', fee);
+  if (p.sellOnPct) addMoney(club, 'Transfer fees', -Math.round(fee * (p.sellOnPct / 100)));
+  const squad = Object.values(state.players).filter((x) => x.clubId === club.id).sort((a, b) => b.rating - a.rating);
+  const favourite = squad.indexOf(p) < 3 || p.traits.includes('Fan favourite');
+  if (favourite) club.fanMood = Math.max(5, club.fanMood - 6);
+  p.clubId = buyerId;
+  if (buyerId === 0) {
+    p.abroadClub = buyerName;
+    p.region = p.region === state.nation ? ROW : p.region;
+  }
+  p.sellOnPct = undefined;
+  p.releaseClause = undefined;
+  p.wage = Math.round(wageFor(p.rating));
+  p.contractYears = 3;
+  state.incomingBids = state.incomingBids.filter((b) => b.playerId !== p.id);
+  state.transferLog.unshift({ season: state.season, week: state.week, playerName: fullName(p), fromName: club.name, toName: buyerName, fee, direction: 'out' });
+  news(state, `${fullName(p)} sold to ${buyerName}`, `Fee: ${fee.toLocaleString()}.${favourite ? ' The fans are sad to see a favourite go.' : ''}`, 'neutral');
+}
+
+export function acceptBid(state: GameState, bidId: number): string | null {
+  const bid = state.incomingBids.find((b) => b.id === bidId);
+  if (!bid) return 'That bid has gone.';
+  if (!windowOpen(state)) return 'The transfer window is closed.';
+  sellPlayer(state, state.players[bid.playerId], bid.fromClub, bid.fromName, bid.fee);
+  return null;
+}
+
+export function rejectBid(state: GameState, bidId: number): void {
+  const bid = state.incomingBids.find((b) => b.id === bidId);
+  if (!bid) return;
+  const p = state.players[bid.playerId];
+  // Ambitious players sulk when a bigger move is blocked.
+  if (p && (p.personality === 'Mercenary' || p.personality === 'Ego')) p.morale = Math.max(5, p.morale - 10);
+  state.incomingBids = state.incomingBids.filter((b) => b.id !== bidId);
+}
+
+/** Ask for more. Up to 15% more is accepted; beyond that the buyer walks away. */
+export function counterBid(state: GameState, bidId: number, fee: number): string {
+  const bid = state.incomingBids.find((b) => b.id === bidId);
+  if (!bid) return 'That bid has gone.';
+  if (bid.countered) {
+    state.incomingBids = state.incomingBids.filter((b) => b.id !== bidId);
+    return `${bid.fromName} have already improved their offer once and walk away.`;
+  }
+  if (fee <= bid.fee * 1.15) {
+    bid.fee = fee;
+    bid.countered = true;
+    return `${bid.fromName} agree to pay ${fee.toLocaleString()}. Accept it to complete the sale.`;
+  }
+  state.incomingBids = state.incomingBids.filter((b) => b.id !== bidId);
+  return `${bid.fromName} think that's too much and pull out.`;
+}
+
+/** Other clubs bid for your players while the window is open. */
+export function generateBids(state: GameState, rng: Rng): void {
+  state.incomingBids = state.incomingBids.filter((b) => b.expiresWeek > state.week && state.players[b.playerId]?.clubId === state.playerClubId);
+  if (!windowOpen(state) || state.phase === 'seasonEnd') return;
+  const squad = Object.values(state.players).filter((p) => p.clubId === state.playerClubId);
+  const level = levelQuality(state);
+  let made = 0;
+  for (const p of rng.shuffle([...squad])) {
+    if (made >= 2) break;
+    if (state.incomingBids.some((b) => b.playerId === p.id)) continue;
+    const appeal = 0.02 + Math.max(0, p.rating - level) * 0.006 + (p.potential - p.rating > 10 ? 0.02 : 0);
+    if (!rng.chance(appeal)) continue;
+    const value = playerValue(p);
+    // Release clause: a richer club simply pays it.
+    if (p.releaseClause && p.releaseClause <= value * 1.3 && rng.chance(0.5)) {
+      const buyer = pickBuyer(state, rng, p);
+      sellPlayer(state, p, buyer.id, buyer.name, p.releaseClause);
+      news(state, `Release clause triggered`, `${buyer.name} paid ${fullName(p)}'s release clause. There was nothing you could do.`, 'bad');
+      made++;
+      continue;
+    }
+    const buyer = pickBuyer(state, rng, p);
+    const bid: IncomingBid = {
+      id: state.nextId++,
+      playerId: p.id,
+      fromClub: buyer.id,
+      fromName: buyer.name,
+      fee: roundNice(value * rng.range(0.8, 1.25)),
+      expiresWeek: state.week + 2,
+    };
+    state.incomingBids.push(bid);
+    news(state, `Bid for ${fullName(p)}`, `${buyer.name} offer ${bid.fee.toLocaleString()}. Answer in the Transfers tab within 2 weeks.`, 'neutral');
+    made++;
+  }
+}
+
+function pickBuyer(state: GameState, rng: Rng, p: Player): { id: number; name: string } {
+  if (rng.chance(0.3)) {
+    const regionsAbroad = Object.keys(NATIONS).filter((n) => n !== state.nation);
+    const region = rng.pick(regionsAbroad);
+    const names = Object.values(state.players).filter((x) => x.region === region && x.abroadClub).map((x) => x.abroadClub!);
+    return { id: 0, name: names.length ? rng.pick(names) : `a club in ${regionName(region)}` };
+  }
+  const candidates = state.groups
+    .filter((g) => TIER_QUALITY[g.tier] + NATIONS[state.nation].strength >= p.rating - 4)
+    .flatMap((g) => g.clubIds)
+    .filter((id) => id !== state.playerClubId);
+  const id = candidates.length ? rng.pick(candidates) : rng.pick(state.groups[0].clubIds);
+  return { id, name: state.clubs[id].name };
+}
+
+// ---------- the manager's wishlist ----------
+
+export interface WishItem {
+  position: Position;
+  minRating: number;
+  reason: string;
+}
+
+/** The manager asks for the positions where the team is thin or weak. */
+export function managerWishlist(state: GameState): WishItem[] {
+  const club = state.clubs[state.playerClubId];
+  const manager = state.managers[club.managerId];
+  const squad = Object.values(state.players).filter((p) => p.clubId === club.id && p.injuryWeeks < 6);
+  const slots = FORMATIONS[manager.formation];
+  const xiAvg = [...squad].sort((a, b) => b.rating - a.rating).slice(0, 11).reduce((s, p) => s + p.rating, 0) / 11;
+  const wishes: WishItem[] = [];
+  const seen = new Set<Position>();
+  for (const slot of slots) {
+    if (seen.has(slot)) continue;
+    seen.add(slot);
+    const need = slots.filter((s) => s === slot).length;
+    const options = squad.filter((p) => p.positions.includes(slot)).sort((a, b) => b.rating - a.rating);
+    if (options.length < need + 1) {
+      wishes.push({ position: slot, minRating: Math.round(xiAvg - 3), reason: `Only ${options.length} natural ${slot}${options.length === 1 ? '' : 's'} for ${need} place${need > 1 ? 's' : ''}` });
+    } else if (options[need - 1].rating < xiAvg - 4) {
+      wishes.push({ position: slot, minRating: Math.round(xiAvg), reason: `Our best ${slot} options are below the rest of the team` });
+    }
+  }
+  // Prefer gaps in the spine, then by line.
+  const order = { GK: 0, DEF: 1, MID: 2, ATT: 3 };
+  return wishes.sort((a, b) => order[lineOf(a.position)] - order[lineOf(b.position)]).slice(0, 3);
+}

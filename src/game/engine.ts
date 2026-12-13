@@ -12,7 +12,10 @@ import { Rng } from './rng';
 import type {
   Club, Fixture, GameState, LeagueGroup, MatchResult, NewsItem, ObjectiveLevel, Player, Position, SeasonSummary, TableRow,
 } from './types';
-import { createManager } from './worldgen';
+import { createManager, initTransferSystems } from './worldgen';
+import { scoutingWeek, regionCost, topUpPools } from './scouting';
+import { bestStars, coachFactor, physioFactor, refreshStaffMarket } from './staff';
+import { askingPrice, EMBARGO_AFTER_WEEKS, generateBids, levelQuality } from './transfers';
 
 // ---------- lookups ----------
 
@@ -201,6 +204,13 @@ export function playWeek(state: GameState): WeekReport {
         attendance,
       });
       applyMatchToPlayers(rng, result, state.players, homeSquad, awaySquad);
+      if (homeClub.isPlayer || awayClub.isPlayer) {
+        // The physio shortens new injuries (the +1 covers this week's tick).
+        for (const e of result.events) {
+          const p = state.players[e.playerId];
+          if (e.type === 'injury' && p.clubId === club.id) p.injuryWeeks = Math.max(1, Math.round((p.injuryWeeks - 1) * physioFactor(state))) + 1;
+        }
+      }
       f.played = true;
       f.homeGoals = result.homeGoals;
       f.awayGoals = result.awayGoals;
@@ -224,6 +234,13 @@ export function playWeek(state: GameState): WeekReport {
 
   weeklyFinances(state, club, pGroup.tier);
   weeklyPlayerUpkeep(state, idx, rng);
+  for (const line of scoutingWeek(state, rng, (p) => askingPrice(state, p), levelQuality(state) + 4)) addNews(state, 'Scout report', line, 'neutral');
+  generateBids(state, rng);
+  if (club.finances.balance < 0) {
+    state.overdraftWeeks++;
+    if (state.overdraftWeeks === EMBARGO_AFTER_WEEKS) addNews(state, 'Transfer embargo', 'After two months in the red, the league bans you from buying players until the balance is positive again. You can still sell.', 'bad');
+  } else state.overdraftWeeks = 0;
+  if (state.week > 0 && state.week % 8 === 0) refreshStaffMarket(state, rng);
 
   if (playerMatch) reportPlayerMatch(state, playerMatch);
 
@@ -247,7 +264,11 @@ function weeklyFinances(state: GameState, club: Club, tier: number): void {
   const squad = squadOf(state, club.id);
   addMoney(club, 'Player wages', -squad.reduce((s, p) => s + p.wage, 0));
   addMoney(club, 'Manager wage', -state.managers[club.managerId].wage);
-  addMoney(club, 'Staff wages', -Math.round(FINANCE.staffPerWeek[tier] * NATIONS[state.nation].money));
+  addMoney(club, 'Club running costs', -Math.round(FINANCE.staffPerWeek[tier] * NATIONS[state.nation].money * 0.6));
+  const staffWages = state.staff.reduce((sum, x) => sum + x.wage, 0);
+  if (staffWages) addMoney(club, 'Staff wages', -staffWages);
+  const scouting = state.scouting.assignments.reduce((sum, a) => sum + regionCost(state, a.region), 0);
+  if (scouting) addMoney(club, 'Scouting', -scouting);
   addMoney(club, 'Stadium upkeep', -stadiumUpkeep(club));
   addMoney(club, 'TV money', tvPerWeek(tier, state.nation));
   addMoney(club, 'Sponsors', sponsorPerWeek(club, tier, state.nation));
@@ -279,7 +300,7 @@ function weeklyPlayerUpkeep(state: GameState, idx: Map<number, Player[]>, rng: R
     p.morale += (62 - p.morale) * 0.08;
     if (monthly) {
       const training = state.clubs[p.clubId]?.trainingGround ?? 5;
-      const change = monthlyDevelopment(rng, p, training);
+      const change = monthlyDevelopment(rng, p, training, p.clubId === club.id ? coachFactor(state, p.positions[0]) : 1);
       if (p.clubId === club.id && Math.round(p.rating) - Math.round(p.rating - change) >= 1 && change > 0.8) {
         improvements.push(`${fullName(p)} (+${Math.round(change)})`);
       }
@@ -588,6 +609,22 @@ export function beginNextSeason(state: GameState): void {
     state.pendingGroups = null;
   }
 
+  // Contracts run down. Your players leave for free when theirs ends.
+  const leaving: string[] = [];
+  for (const p of Object.values(state.players)) {
+    if (p.clubId === 0 && !p.abroadClub) continue;
+    p.contractYears--;
+    if (p.contractYears > 0) continue;
+    if (p.clubId === club.id) {
+      leaving.push(fullName(p));
+      p.clubId = 0;
+      p.sellOnPct = undefined;
+      p.releaseClause = undefined;
+    } else p.contractYears = rng.int(1, 4);
+  }
+  if (leaving.length) addNews(state, 'Contracts expired', `Leaving on a free: ${leaving.join(', ')}.`, 'bad');
+  state.incomingBids = [];
+
   // Ageing and retirement.
   for (const p of Object.values(state.players)) {
     p.age++;
@@ -617,13 +654,15 @@ export function beginNextSeason(state: GameState): void {
       if (c.isPlayer) {
         // Youth intake: 3 to 6 youngsters, better with a bigger academy.
         const intake = Math.min(6, 3 + Math.floor(c.academy / 4));
+        const hoy = bestStars(state, 'Head of Youth');
         const names: string[] = [];
         for (let i = 0; i < intake; i++) {
           const p = createPlayer(rng, {
             id: newId(), clubId: id, nation: state.nation, position: positionToFill(squad, rng), age: rng.int(16, 18),
-            rating: tierQuality - 14 + c.academy * 0.8,
+            rating: tierQuality - 14 + c.academy * 0.8 + hoy,
           });
-          p.potential = Math.min(95, p.rating + rng.range(8, 22) + c.academy * 1.2 + (rng.chance(0.05) ? 15 : 0));
+          p.potential = Math.min(95, p.rating + rng.range(8, 22) + c.academy * 1.2 + hoy * 2.5 + (rng.chance(0.04 + hoy * 0.01) ? 15 : 0));
+          p.contractYears = 3;
           p.wage = Math.round(wageFor(p.rating) * 0.6);
           state.players[p.id] = p;
           squad.push(p);
@@ -674,8 +713,32 @@ export function beginNextSeason(state: GameState): void {
   if (club.finances.ticketPrice === defaultTicketPrice(oldTier)) club.finances.ticketPrice = defaultTicketPrice(newTier);
 
   state.season++;
+  topUpPools(state, rng);
+  refreshStaffMarket(state, rng);
   state.rngState = rng.state;
   startSeason(state);
+  const ending = squadOf(state, club.id).filter((p) => p.contractYears === 1);
+  if (ending.length) addNews(state, 'Contracts ending this season', `${ending.map(fullName).join(', ')} will leave for free next summer unless they sign new deals. Offer one from their player card.`, 'neutral');
+}
+
+/** Bring saves from older versions up to date. */
+export function migrate(state: GameState): GameState {
+  if (!state.staff) {
+    const rng = new Rng(state.rngState);
+    for (const p of Object.values(state.players)) {
+      p.contractYears ??= rng.int(1, 4);
+      p.region ??= state.nation;
+      p.bandSeed ??= rng.next();
+    }
+    state.staffMarket = [];
+    state.scouting = { assignments: [], known: {}, shortlist: [] };
+    state.incomingBids = [];
+    state.transferLog = [];
+    state.overdraftWeeks = 0;
+    initTransferSystems(state, rng);
+    state.rngState = rng.state;
+  }
+  return state;
 }
 
 export function promotionPlaces(state: GameState): number {

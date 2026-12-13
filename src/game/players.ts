@@ -38,11 +38,14 @@ export interface PlayerSeed {
   rating: number;
   position: Position;
   age?: number;
+  /** Scouting region the player belongs to; defaults to the nation. */
+  region?: string;
 }
 
 export function createPlayer(rng: Rng, seed: PlayerSeed): Player {
   const age = seed.age ?? pickAge(rng);
-  const { nationality, language } = pickNationality(rng, seed.nation);
+  const { nationality, language } =
+    seed.region === 'RoW' ? { nationality: 'RoW', language: 'Other' } : pickNationality(rng, seed.nation);
   const name = personName(rng, nationality === 'RoW' ? 'RoW' : (nationality as NationId));
   const rating = Math.max(15, Math.min(95, seed.rating + rng.normal() * 4));
   let headroom = 0;
@@ -93,6 +96,9 @@ export function createPlayer(rng: Rng, seed: PlayerSeed): Player {
     seasonRatingSum: 0,
     expectedPlaytime: 0.5,
     recentStarts: 0,
+    contractYears: age >= 32 ? rng.int(1, 2) : rng.int(1, 4),
+    region: seed.region ?? seed.nation,
+    bandSeed: rng.next(),
   };
 }
 
@@ -123,13 +129,13 @@ export function setExpectations(squad: Player[]): void {
  * Monthly growth or decline. Players grow towards their potential until about
  * 27, hold to about 30, then decline. Playing time and the training ground help.
  */
-export function monthlyDevelopment(rng: Rng, p: Player, training: number): number {
+export function monthlyDevelopment(rng: Rng, p: Player, training: number, coach = 1): number {
   const peakStart = 26.5 + p.growthCurve * 2;
   const declineAge = 30 + p.growthCurve * 2;
   const before = p.rating;
   if (p.age < peakStart && p.rating < p.potential) {
     const play = 0.55 + 0.6 * Math.min(1, p.recentStarts / 2.5);
-    const train = 0.75 + training * 0.05;
+    const train = (0.75 + training * 0.05) * coach;
     const gap = p.potential - p.rating;
     p.rating += Math.max(0, gap * 0.045 * play * train + rng.normal() * 0.25);
     p.rating = Math.min(p.rating, p.potential);

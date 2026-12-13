@@ -112,3 +112,34 @@ export function MatchRatingPill({ value }: { value: number }) {
   const cls = value >= 7.5 ? 'r-elite' : value >= 6.8 ? 'r-good' : value >= 6 ? 'r-mid' : 'r-low';
   return <span className={`rating-pill ${cls}`}>{value.toFixed(1)}</span>;
 }
+
+/** Step that feels natural for a money amount of this size. */
+export function moneyStep(v: number): number {
+  const a = Math.max(10, Math.abs(v));
+  const mag = Math.pow(10, Math.floor(Math.log10(a)) - 1);
+  return Math.max(10, mag * (a / mag >= 50 ? 5 : 2));
+}
+
+export function Stepper({ value, onChange, format, min = 0, step }: { value: number; onChange: (v: number) => void; format: (v: number) => string; min?: number; step?: number }) {
+  const s = step ?? moneyStep(value);
+  return (
+    <div className="price-row">
+      <button className="step-btn" onClick={() => onChange(Math.max(min, value - s))} aria-label="Less">
+        −
+      </button>
+      <div className="price small-price">{format(value)}</div>
+      <button className="step-btn" onClick={() => onChange(value + s)} aria-label="More">
+        +
+      </button>
+    </div>
+  );
+}
+
+export function Stars({ n }: { n: number }) {
+  return (
+    <span className="stars" aria-label={`${n} stars`}>
+      {'★'.repeat(n)}
+      <span className="stars-off">{'★'.repeat(Math.max(0, 5 - n))}</span>
+    </span>
+  );
+}
