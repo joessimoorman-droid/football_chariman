@@ -1,12 +1,13 @@
 import type { GameState, MatchResult } from '../../game/types';
 import { Badge } from '../common';
+import { anyClub } from '../../game/cups';
 
 export function ResultsList({ g, results }: { g: GameState; results: MatchResult[] }) {
   return (
     <div className="results">
       {results.map((r) => {
-        const h = g.clubs[r.home];
-        const a = g.clubs[r.away];
+        const h = anyClub(g, r.home);
+        const a = anyClub(g, r.away);
         const mine = h.isPlayer || a.isPlayer;
         return (
           <div key={r.fixtureId} className={`result-row ${mine ? 'mine' : ''}`}>

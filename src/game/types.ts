@@ -240,6 +240,8 @@ export interface SeasonSummary {
   objectiveMet: boolean;
   playoffNotes: string[];
   movements: string[];
+  /** How the club did in the cups this season. */
+  cupNotes?: string[];
 }
 
 export interface Settings {
@@ -479,8 +481,79 @@ export interface GameState {
   career: CareerSummary | null;
   trophies: string[];
   startSeason: number;
+  /** This season's domestic cup. Missing in saves from before cups existed. */
+  cup?: Cup | null;
+  /** This season's Continental Champions Cup. */
+  continental?: ContinentalCup | null;
+  /** Set when the club wins the Continental Champions Cup, the game's win condition. */
+  victory?: Victory | null;
+  /** season*100+week whose midweek cup ties have been played on their own, so the weekend keeps their money in last week's figures. */
+  midweekPlayed?: number;
   /** Random club events. Missing in saves from before events existed. */
   events?: ClubEvents;
+}
+
+// ---------- cups ----------
+
+/** One knockout tie. Two-legged ties are played first at home's ground, then at away's. */
+export interface CupTie {
+  id: number;
+  home: number;
+  away: number;
+  /** Goals for [home club, away club] in each leg played so far, whatever the ground. */
+  legs: [number, number][];
+  twoLegs: boolean;
+  /** One-off final at a neutral ground. */
+  neutral?: boolean;
+  winner?: number;
+  /** Shoot-out score, winner first, when the tie finished level. */
+  pens?: string;
+}
+
+export interface CupRound {
+  name: string;
+  /** Week of each leg (one entry for one-off ties). */
+  weeks: number[];
+  ties: CupTie[];
+  /** Clubs that skip this round and go straight into the next one. */
+  byes: number[];
+}
+
+export interface Cup {
+  name: string;
+  season: number;
+  /** Planned weeks for every round, drawn one round at a time. */
+  schedule: number[][];
+  roundNames: string[];
+  rounds: CupRound[];
+  /** Every club that entered, best ranked first. */
+  entrants: number[];
+  winner?: number;
+}
+
+export interface ContinentalCup {
+  name: string;
+  season: number;
+  /** Groups of four, double round robin. Uses tier 0. */
+  groups: LeagueGroup[];
+  groupWeeks: number[];
+  /** Planned weeks for the knockout rounds: last 16, quarter-finals, semi-finals, final. */
+  koSchedule: number[][];
+  knockout: CupRound[];
+  /** Clubs from abroad, kept apart from the national leagues. */
+  foreignClubs: Record<number, Club>;
+  foreignManagers: Record<number, Manager>;
+  foreignPlayers: Record<number, Player>;
+  /** Nation code of every entrant. */
+  nationOf: Record<number, string>;
+  winner?: number;
+}
+
+export interface Victory {
+  season: number;
+  seasons: number;
+  /** The victory screen has been closed; the career goes on. */
+  seen: boolean;
 }
 
 export type ObjectiveLevel = 0 | 1 | 2 | 3 | 4; // avoid relegation .. promotion

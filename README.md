@@ -45,10 +45,10 @@ npm run build    # production build in dist/
 - Random club events: about one decision every five to eight weeks (an investor wants in, a player is caught in a nightclub, the manager slams the board on TV, a sponsor scandal, storm damage, fans protesting ticket prices and more), plus news that just happens (tax refunds, a viral training goal, flu in the dressing room). Every decision has a safe answer; some answers are gambles. Some leave a boost to ticket demand or shirt sales for a few weeks. All the events and their numbers live in [`src/game/events.ts`](src/game/events.ts).
 - Youth academy: a yearly intake late in the season, sized and shaped by the academy level and the Head of Youth. Academy players don't count toward the squad; promote them or they leave at 19.
 
+- Domestic cup: every club in all five tiers, one-off ties played midweek, the lower-tier club at home, penalties after a draw and a neutral-ground final. Prize money grows round by round, and home ties bring a full gate.
+- Continental Champions Cup, the game's goal: the top 4 of the top tier meet 28 clubs from the other seven nations. Groups of four, two-legged last 16, quarter-finals and semi-finals, then a one-off final. Big prize money at every stage. Win it and the victory screen sums up your career, then you can keep playing.
+- Cups live under League → Cup and League → Continental, and cup ties show up in your fixtures and on the home screen.
+
 ## Tuning
 
 All balance numbers live in [`src/game/config.ts`](src/game/config.ts). Match strength uses the design doc's weighting: team rating 50%, chemistry 20%, manager 15%, morale and home advantage 15%, plus luck.
-
-## Coming next
-
-The domestic cup and the Continental Champions Cup.

@@ -33,6 +33,15 @@ export function SeasonEnd({ g, update }: ScreenProps) {
           </ul>
         </Card>
       )}
+      {s.cupNotes && s.cupNotes.length > 0 && (
+        <Card title="Cups">
+          <ul className="plain-list">
+            {s.cupNotes.map((n, i) => (
+              <li key={i}>{n}</li>
+            ))}
+          </ul>
+        </Card>
+      )}
       <Card title="Ups and downs across the nation">
         <ul className="plain-list small">
           {s.movements.map((m, i) => (

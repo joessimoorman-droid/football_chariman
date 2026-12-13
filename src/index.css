@@ -527,3 +527,47 @@ tr.zone-relegation .pos { border-left-color: var(--bad); }
 .loan-offer .btn-row { align-items: center; justify-content: space-between; }
 .loan-offer .btn-row .btn { flex: 0 0 auto; }
 .chip.good-chip { background: #dcfce7; color: var(--good); }
+
+/* ---------- cups ---------- */
+.cup-banner { text-align: center; font-weight: 800; font-size: 0.85rem; background: #0f172a; color: #fff; border-radius: 12px; padding: 8px 12px; }
+.next-comp { font-weight: 800; margin-top: 4px; }
+.cups-card { display: flex; flex-direction: column; gap: 4px; cursor: pointer; }
+.fixture-row.cup { background: color-mix(in srgb, var(--kit2) 12%, var(--card)); }
+.fx-comp { font-size: 0.68rem; font-weight: 900; background: #0f172a; color: #fff; border-radius: 6px; padding: 2px 5px; }
+.cup-head { display: flex; flex-direction: column; gap: 6px; }
+.cup-title { font-weight: 900; font-size: 1.1rem; }
+.round-chips { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 2px; -webkit-overflow-scrolling: touch; }
+.round-chips .chip { border: 0; flex-shrink: 0; min-height: 36px; padding: 6px 12px; cursor: pointer; }
+.round-chips .chip.on { background: var(--kit1); color: var(--kit1-text); }
+.round-chips .chip:disabled { opacity: 0.45; cursor: default; }
+.ties { display: flex; flex-direction: column; gap: 6px; }
+.tie-row { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 8px; background: var(--card); border-radius: 12px; padding: 8px 10px; font-weight: 700; font-size: 0.88rem; }
+.tie-row.mine { outline: 3px solid var(--kit1); }
+.tie-club { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.tie-row > .tie-club:first-child { justify-content: flex-end; flex-direction: row-reverse; }
+.tie-club.lost { opacity: 0.5; }
+.tie-club.won .tie-name { font-weight: 900; }
+.tie-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tie-tier { font-size: 0.7rem; }
+.tie-score { display: flex; flex-direction: column; align-items: center; font-weight: 900; font-variant-numeric: tabular-nums; background: #0f172a; color: #fff; border-radius: 8px; padding: 3px 8px; min-width: 44px; }
+.tie-score small { font-size: 0.6rem; font-weight: 700; opacity: 0.75; }
+.tie-note { grid-column: 1 / -1; text-align: center; font-size: 0.75rem; color: var(--muted); }
+.cc-groups { display: grid; grid-template-columns: 1fr; gap: 12px; }
+.cc-group { padding: 12px; }
+.cc-group.mine-group { outline: 3px solid var(--kit1); }
+table.league.mini td, table.league.mini th { padding: 6px 4px; }
+table.league.mini .club-cell { max-width: none; }
+.victory { text-align: center; }
+.victory-hero { border-radius: var(--radius); padding: 28px 18px; display: flex; flex-direction: column; align-items: center; gap: 8px; border-bottom: 6px solid var(--kit2); }
+.victory-hero h1 { margin: 6px 0 0; font-size: 1.9rem; line-height: 1.1; }
+.victory-hero p { margin: 0; }
+.victory-sub { opacity: 0.9; max-width: 34em; }
+.victory-stars { font-size: 1.6rem; letter-spacing: 0.3em; animation: pop 0.6s ease-out; }
+.victory .card { text-align: left; }
+@media (min-width: 960px) {
+  .cc-groups { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .ties { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .victory { max-width: 720px; margin: 0 auto; }
+}
+.club-cell .cc-flag { flex-shrink: 0; display: inline-flex; margin-left: 2px; overflow: visible; }
+.trophy-list { list-style: none; padding-left: 0; }
