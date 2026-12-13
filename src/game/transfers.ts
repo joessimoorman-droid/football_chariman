@@ -287,6 +287,8 @@ export function releasePlayer(state: GameState, playerId: number): void {
   p.freeSince = state.season;
   p.sellOnPct = undefined;
   p.releaseClause = undefined;
+  p.listed = false;
+  state.incomingBids = state.incomingBids.filter((b) => b.playerId !== p.id);
   news(state, `${fullName(p)} released`, 'The player leaves as a free agent.', 'neutral');
 }
 
@@ -298,6 +300,7 @@ function sellPlayer(state: GameState, p: Player, buyerId: number, buyerName: str
   const favourite = squad.indexOf(p) < 3 || p.traits.includes('Fan favourite');
   if (favourite) club.fanMood = Math.max(5, club.fanMood - 6);
   p.clubId = buyerId;
+  p.listed = false;
   if (buyerId === 0) {
     p.abroadClub = buyerName;
     p.region = p.region === state.nation ? ROW : p.region;
@@ -345,14 +348,56 @@ export function counterBid(state: GameState, bidId: number, fee: number): string
   return `${bid.fromName} think that's too much and pull out.`;
 }
 
-/** Other clubs bid for your players while the window is open. */
+// ---------- listing your own players ----------
+
+/** Morale lost when a player learns the club wants to sell him. Mercenaries don't mind. */
+export const LISTING_MORALE_HIT = 5;
+/** Most open bids a listed player of yours can have at once. */
+export const MAX_BIDS_LISTED = 2;
+
+/** Put one of your players on the transfer list, or take him off. */
+export function setListed(state: GameState, playerId: number, listed: boolean): string | null {
+  const p = state.players[playerId];
+  if (!p || p.clubId !== state.playerClubId || p.academy) return 'Only first-team players at your club can be listed.';
+  if (!!p.listed === listed) return null;
+  p.listed = listed;
+  if (listed) {
+    if (p.personality !== 'Mercenary') p.morale = Math.max(5, p.morale - LISTING_MORALE_HIT);
+    news(state, `${fullName(p)} transfer listed`, `Clubs will be told he is available for around ${roundNice(playerValue(p) * LISTED_PRICE).toLocaleString()}. Expect more bids, but lower ones.`, 'neutral');
+  }
+  return null;
+}
+
+/** Your players currently on the transfer list. */
+export function ownListed(state: GameState): Player[] {
+  return Object.values(state.players).filter((p) => p.listed && p.clubId === state.playerClubId);
+}
+
+function makeBid(state: GameState, rng: Rng, p: Player, fee: number, exclude: number[] = []): IncomingBid {
+  let buyer = pickBuyer(state, rng, p);
+  for (let i = 0; i < 3 && exclude.includes(buyer.id) && buyer.id > 0; i++) buyer = pickBuyer(state, rng, p);
+  const bid: IncomingBid = { id: state.nextId++, playerId: p.id, fromClub: buyer.id, fromName: buyer.name, fee: roundNice(fee), expiresWeek: state.week + 2 };
+  state.incomingBids.push(bid);
+  return bid;
+}
+
+/** Other clubs bid for your players while the window is open. Listed players draw more, cheaper bids. */
 export function generateBids(state: GameState, rng: Rng): void {
   state.incomingBids = state.incomingBids.filter((b) => b.expiresWeek > state.week && state.players[b.playerId]?.clubId === state.playerClubId);
   if (!windowOpen(state) || state.phase === 'seasonEnd') return;
   const squad = Object.values(state.players).filter((p) => p.clubId === state.playerClubId && !p.academy);
   const level = levelQuality(state);
+  // Listed players: clubs know they're available and come in near the listed price.
+  for (const p of rng.shuffle(squad.filter((x) => x.listed))) {
+    const open = state.incomingBids.filter((b) => b.playerId === p.id);
+    if (open.length >= MAX_BIDS_LISTED) continue;
+    const appeal = (open.length ? 0.2 : 0.45) + Math.max(0, p.rating - level) * 0.01;
+    if (!rng.chance(appeal)) continue;
+    const bid = makeBid(state, rng, p, playerValue(p) * rng.range(0.6, 0.9), open.map((b) => b.fromClub));
+    news(state, `Bid for ${fullName(p)}`, `${bid.fromName} offer ${bid.fee.toLocaleString()} for your listed player. Answer in Transfers within 2 weeks.`, 'neutral');
+  }
   let made = 0;
-  for (const p of rng.shuffle([...squad])) {
+  for (const p of rng.shuffle(squad.filter((x) => !x.listed))) {
     if (made >= 2) break;
     if (state.incomingBids.some((b) => b.playerId === p.id)) continue;
     const appeal = 0.02 + Math.max(0, p.rating - level) * 0.006 + (p.potential - p.rating > 10 ? 0.02 : 0);
@@ -366,17 +411,8 @@ export function generateBids(state: GameState, rng: Rng): void {
       made++;
       continue;
     }
-    const buyer = pickBuyer(state, rng, p);
-    const bid: IncomingBid = {
-      id: state.nextId++,
-      playerId: p.id,
-      fromClub: buyer.id,
-      fromName: buyer.name,
-      fee: roundNice(value * rng.range(0.8, 1.25)),
-      expiresWeek: state.week + 2,
-    };
-    state.incomingBids.push(bid);
-    news(state, `Bid for ${fullName(p)}`, `${buyer.name} offer ${bid.fee.toLocaleString()}. Answer in the Transfers tab within 2 weeks.`, 'neutral');
+    const bid = makeBid(state, rng, p, value * rng.range(0.8, 1.25));
+    news(state, `Bid for ${fullName(p)}`, `${bid.fromName} offer ${bid.fee.toLocaleString()}. Answer in the Transfers tab within 2 weeks.`, 'neutral');
     made++;
   }
 }
@@ -450,10 +486,8 @@ export function refreshTransferList(state: GameState, rng: Rng, seasonStart = fa
   const byClub = new Map<number, Player[]>();
   const abroad: Player[] = [];
   for (const p of Object.values(state.players)) {
-    if (p.clubId === state.playerClubId) {
-      p.listed = false;
-      continue;
-    }
+    // Your own players stay listed until you take them off or sell them.
+    if (p.clubId === state.playerClubId) continue;
     if (p.clubId > 0) {
       const list = byClub.get(p.clubId) ?? [];
       list.push(p);
