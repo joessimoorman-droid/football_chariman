@@ -383,3 +383,13 @@ tr.zone-relegation .pos { border-left-color: var(--bad); }
 .match-actions.sticky { position: sticky; bottom: 0; margin: 0 -12px calc(-24px - env(safe-area-inset-bottom)); padding: 10px 12px calc(12px + env(safe-area-inset-bottom)); background: var(--bg); box-shadow: 0 -4px 12px rgba(15,23,42,0.08); flex-direction: row; z-index: 2; }
 .match-actions.sticky > .btn { flex: 1; }
 .row-between { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+
+/* Cloud saves */
+.cloud-dot { position: relative; color: inherit; font-size: 1.2rem; }
+.cloud-dot .cloud-mark { position: absolute; right: 6px; bottom: 6px; font-size: 0.65rem; font-weight: 900; }
+.cloud-dot.offline .cloud-mark, .cloud-dot.conflict .cloud-mark { color: #fff; background: var(--bad); border-radius: 999px; min-width: 14px; line-height: 14px; }
+.account-bar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; background: #fff; border-radius: 14px; padding: 10px 12px; font-size: 0.9rem; }
+.account-bar > span { flex: 1; min-width: 160px; }
+.cloud-tag { display: inline-block; margin-top: 4px; font-size: 0.75rem; font-weight: 800; background: rgba(0,0,0,0.2); border-radius: 999px; padding: 2px 8px; }
+.cloud-tag.warn { background: var(--bad); color: #fff; }
+.save-card.cloud-only { border-style: dashed; }
