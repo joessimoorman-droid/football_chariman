@@ -1,0 +1,93 @@
+// Every number worth tuning lives here, so balancing never means hunting
+// through the engine.
+
+export const MATCH = {
+  /**
+   * Share of each factor in a team's match strength (design doc: rating about
+   * 50%, chemistry 20%, manager 15%, morale and home advantage 15%). Each factor
+   * is on a 0-100 scale before weighting.
+   */
+  weights: {
+    rating: 0.5,
+    chemistry: 0.2,
+    manager: 0.15,
+    moraleHome: 0.15,
+  },
+  /** Points added to the morale/home factor for the home side. */
+  homeBonus: 15,
+  /** Average goals per team when both sides are equal. */
+  baseGoals: 1.3,
+  /** How strongly a strength gap changes expected goals (per strength point). */
+  gapSensitivity: 0.075,
+  /** Day-to-day luck: standard deviation of a random swing in strength points. */
+  luck: 2.5,
+  /** Expected goals are clamped to this range. */
+  minGoals: 0.15,
+  maxGoals: 4.5,
+  disallowedShare: 0.07,
+  yellowsPerTeam: 1.7,
+  redChance: 0.035,
+  injuryChance: 0.12,
+};
+
+export const SQUAD = {
+  size: 22,
+  minSize: 18,
+  maxSize: 30,
+  /** Fitness lost by playing 90 minutes, and recovered every week. */
+  fitnessCost: 22,
+  fitnessRecovery: 18,
+  /** Below this fitness the manager rests a player if there is cover. */
+  restBelow: 70,
+  yellowBanEvery: 5,
+};
+
+/** Average player rating of a club by tier, before the nation's adjustment. */
+export const TIER_QUALITY = [0, 74, 65, 57, 49, 42];
+export const TIER_SPREAD = 5;
+
+export const FINANCE = {
+  /** TV money per week by tier. */
+  tvPerWeek: [0, 520_000, 70_000, 14_000, 4_000, 800],
+  /** Base sponsor income per week by tier (setup slider and fans scale it). */
+  sponsorPerWeek: [0, 300_000, 45_000, 9_000, 2_600, 900],
+  /** Default matchday ticket price by tier. */
+  ticketPrice: [0, 48, 30, 22, 15, 10],
+  /** Season ticket price per match, as a share of the default ticket price, scaled by reputation. */
+  seasonTicketShare: 0.75,
+  /** Share of the fanbase that buys a season ticket. */
+  seasonTicketUptake: 0.22,
+  foodPerFan: 4,
+  merchPerFanPerWeek: 0.25,
+  /** Non-player staff wage bill per week by tier. */
+  staffPerWeek: [0, 140_000, 22_000, 5_500, 1_800, 600],
+  /** Weekly interest on a negative balance. */
+  overdraftWeeklyRate: 0.004,
+  /** Prize money for finishing first, by tier; lower places get a sliding share. */
+  prizeTop: [0, 30_000_000, 3_000_000, 500_000, 120_000, 25_000],
+  /** Bonus for promotion, by the tier promoted from. */
+  promotionBonus: [0, 0, 8_000_000, 1_200_000, 250_000, 60_000],
+};
+
+/** Weekly wage for a player of a given rating. */
+export function wageFor(rating: number): number {
+  const raw = 55 * Math.pow(1.13, rating - 30);
+  return roundNice(raw);
+}
+
+export function managerWageFor(quality: number): number {
+  return roundNice(wageFor(quality) * 1.3);
+}
+
+export function roundNice(n: number): number {
+  if (n < 1000) return Math.round(n / 10) * 10;
+  if (n < 10_000) return Math.round(n / 50) * 50;
+  if (n < 100_000) return Math.round(n / 500) * 500;
+  return Math.round(n / 5000) * 5000;
+}
+
+export const SETUP = {
+  /** Points to spread over the seven sliders, by difficulty. */
+  budget: { Easy: 42, Normal: 32, Hard: 24 },
+  sliderMax: 10,
+};
