@@ -3,12 +3,13 @@ import { formatMoney, formatWage, playerClub } from '../../game/engine';
 import { initials } from '../../game/players';
 import { ALL_POSITIONS } from '../../game/positions';
 import {
-  assignScout, band, bandMid, bandText, clubLabel, filterCount, potentialText, regionCost, regionName, regions, searchWeeks, unassignScout,
-  visiblePlayers,
+  assignScout, band, bandMid, bandText, clubLabel, filterCount, potentialText, regionCost, regionName, regions, searchWeeks, toggleShortlist,
+  unassignScout, visiblePlayers,
 } from '../../game/scouting';
 import { staffOf } from '../../game/staff';
 import {
-  acceptBid, askingPrice, counterBid, managerWishlist, refusesToTalk, rejectBid, underEmbargo, wageDemand, windowOpen, windowText,
+  acceptBid, askingPrice, counterBid, freeAgents, managerWishlist, refusesToTalk, rejectBid, transferListed, underEmbargo, wageDemand, windowOpen,
+  windowText,
 } from '../../game/transfers';
 import type { GameState, Player, Position, ScoutFilters } from '../../game/types';
 import { Avatar, Card, Sheet, Stars } from '../common';
@@ -47,21 +48,50 @@ function Market({ g, update }: ScreenProps) {
   const [region, setRegion] = useState('');
   const [shortlistOnly, setShortlistOnly] = useState(false);
   const [showStars, setShowStars] = useState(false);
+  const [source, setSource] = useState<'scouted' | 'list'>('scouted');
+  const [listKind, setListKind] = useState<'all' | 'listed' | 'free'>('all');
   const [selected, setSelected] = useState<Player | null>(null);
   const wishes = managerWishlist(g);
   const shortlist = new Set(g.scouting.shortlist);
 
-  const list = visiblePlayers(g)
+  const pool =
+    source === 'scouted'
+      ? visiblePlayers(g)
+      : [...(listKind === 'free' ? [] : transferListed(g)), ...(listKind === 'listed' ? [] : freeAgents(g))];
+  const list = pool
     .filter((p) => !position || p.positions.includes(position))
     .filter((p) => !region || p.region === region)
     .filter((p) => !shortlistOnly || shortlist.has(p.id))
     .filter((p) => showStars || shortlist.has(p.id) || !refusesToTalk(g, p))
     .map((p) => ({ p, b: band(g, p) }))
     .sort((a, b) => Number(shortlist.has(b.p.id)) - Number(shortlist.has(a.p.id)) || bandMid(b.b) - bandMid(a.b))
-    .slice(0, 60);
+    .slice(0, 80);
 
   return (
     <>
+      <div className="segmented">
+        <button className={source === 'scouted' ? 'on' : ''} onClick={() => setSource('scouted')}>
+          Scouted
+        </button>
+        <button className={source === 'list' ? 'on' : ''} onClick={() => setSource('list')}>
+          Transfer list <small>{transferListed(g).length} listed · {freeAgents(g).length} free</small>
+        </button>
+      </div>
+      {source === 'list' && (
+        <>
+          <div className="segmented">
+            {(['all', 'listed', 'free'] as const).map((k) => (
+              <button key={k} className={listKind === k ? 'on' : ''} onClick={() => setListKind(k)}>
+                {k === 'all' ? 'Everyone' : k === 'listed' ? 'Listed' : 'Free agents'}
+              </button>
+            ))}
+          </div>
+          <div className="muted small">
+            Players their clubs want to sell, at lower prices, and free agents who cost no fee. Ratings are rough guesses until you shortlist a player: your scouts then watch
+            them every week and the bands narrow.
+          </div>
+        </>
+      )}
       {wishes.length > 0 && (
         <Card title={`${g.managers[playerClub(g).managerId].name} wants`}>
           {wishes.map((w) => (
@@ -110,13 +140,19 @@ function Market({ g, update }: ScreenProps) {
             <div className="pr-name">
               {shortlist.has(p.id) && '★ '}
               {p.firstName} {p.lastName}
+              {p.listed && <span className="tag listed">Listed</span>}
             </div>
             <div className="pr-sub">
               {p.positions.join(' · ')} · {p.age} · {clubLabel(g, p)}
             </div>
             <div className="market-fee">{askingPrice(g, p) ? `Asking ${formatMoney(g, askingPrice(g, p))}` : 'Free transfer'}</div>
           </div>
-          <span className="band-pill">{bandText(b)}</span>
+          <div className="bands">
+            <span className="band-pill">{bandText(b)}</span>
+            <span className="pot-pill" title="Potential">
+              pot {potentialText(b)}
+            </span>
+          </div>
         </button>
       ))}
       {selected && <MarketPlayer g={g} p={selected} update={update} onClose={() => setSelected(null)} />}
@@ -184,7 +220,10 @@ function MarketPlayer({ g, p, update, onClose }: { g: GameState; p: Player; upda
         </div>
         <div className="kv">
           <span>Asking price</span>
-          <b>{ask ? formatMoney(g, ask) : 'Free'}</b>
+          <b>
+            {ask ? formatMoney(g, ask) : 'Free'}
+            {p.listed && ' (transfer listed)'}
+          </b>
         </div>
         <div className="kv">
           <span>Likely wage demand</span>
@@ -192,15 +231,20 @@ function MarketPlayer({ g, p, update, onClose }: { g: GameState; p: Player; upda
         </div>
         <div className="muted small">
           {known
-            ? `Scouted ${known.stars}★, watched for ${known.weeksWatched} week${known.weeksWatched === 1 ? '' : 's'}. Shortlist players in a region your scouts cover to narrow the bands.`
-            : 'A well-known name, but nobody at the club has watched them closely.'}
+            ? `Scouted ${known.stars}★, watched for ${known.weeksWatched} week${known.weeksWatched === 1 ? '' : 's'}. ${
+                p.listed || (p.clubId === 0 && !p.abroadClub)
+                  ? 'Shortlist them and any scout can watch them to narrow the bands.'
+                  : 'Shortlist players in a region your scouts cover to narrow the bands.'
+              }`
+            : p.listed || (p.clubId === 0 && !p.abroadClub)
+              ? 'Nobody at the club has watched them yet. Shortlist them and your scouts will.'
+              : 'A well-known name, but nobody at the club has watched them closely.'}
         </div>
       </Card>
       <button
         className="btn big"
         onClick={() => {
-          g.scouting.shortlist = listed ? g.scouting.shortlist.filter((id) => id !== p.id) : [...g.scouting.shortlist, p.id];
-          if (!listed && !g.scouting.known[p.id]) g.scouting.known[p.id] = { playerId: p.id, weeksWatched: 0, stars: 0, foundWeek: g.week, foundSeason: g.season };
+          toggleShortlist(g, p.id);
           update();
         }}
       >

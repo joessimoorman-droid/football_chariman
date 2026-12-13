@@ -9,6 +9,8 @@ import type { GameState, NationId, Player, ScoutAssignment, ScoutFilters } from 
 
 export const ROW = 'RoW';
 export const POOL_SIZE = 40;
+export const HOME_FREE_AGENTS = 15;
+export const FOREIGN_FREE_AGENTS = 4;
 /** Players this good are known to everyone, scouted or not. */
 export const FAMOUS_RATING = 78;
 
@@ -61,7 +63,7 @@ export interface Band {
   exact: boolean;
 }
 
-const WIDTH = [30, 16, 11, 7, 4, 2];
+const WIDTH = [18, 14, 10, 7, 4, 2];
 
 /**
  * What you believe about a player's rating and potential. Your own players are
@@ -83,10 +85,12 @@ export function band(state: GameState, p: Player): Band {
   const w = Math.max(stars >= 5 ? 0 : 1, WIDTH[stars] - weeks * 1.2);
   const lo = clamp(Math.round(p.rating - w * p.bandSeed));
   const hi = clamp(lo + Math.round(w));
-  const pw = Math.max(stars >= 5 ? 5 : 3, w * 1.6 + 2);
+  const pw = Math.max(stars >= 5 ? 5 : 3, w * 0.9 + 3);
   const seed2 = (p.bandSeed * 7.31) % 1;
   const potLo = Math.max(lo, clamp(Math.round(p.potential - pw * seed2)));
   const potHi = clamp(Math.max(potLo, potLo + Math.round(pw)));
+  // Everyone knows a 30-year-old won't get much better.
+  if (p.age >= 30) return { lo, hi, potLo: lo, potHi: hi, exact: false };
   return { lo, hi, potLo, potHi, exact: false };
 }
 
@@ -135,12 +139,13 @@ function foreignClub(rng: Rng, region: string): string {
 /** Top up each foreign region with players at fictional clubs, plus a few free agents at home. */
 export function topUpPools(state: GameState, rng: Rng): void {
   const counts = new Map<string, number>();
-  let freeAgents = 0;
+  const freeByRegion = new Map<string, number>();
   for (const p of Object.values(state.players)) {
     if (p.clubId !== 0) continue;
     if (p.abroadClub) counts.set(p.region, (counts.get(p.region) ?? 0) + 1);
-    else freeAgents++;
+    else freeByRegion.set(p.region, (freeByRegion.get(p.region) ?? 0) + 1);
   }
+  const freeAgents = freeByRegion.get(state.nation) ?? 0;
   for (const region of regions(state)) {
     if (region === state.nation) continue;
     const strength = region === ROW ? -3 : NATIONS[region as NationId].strength;
@@ -158,17 +163,33 @@ export function topUpPools(state: GameState, rng: Rng): void {
       p.abroadTier = tier;
       state.players[p.id] = p;
     }
+    // A few out-of-contract players in every region.
+    for (let i = freeByRegion.get(region) ?? 0; i < FOREIGN_FREE_AGENTS; i++) {
+      const p = createPlayer(rng, {
+        id: state.nextId++,
+        clubId: 0,
+        nation: region === ROW ? state.nation : (region as NationId),
+        region,
+        position: rng.pick(ALL_POSITIONS),
+        rating: TIER_QUALITY[rng.int(2, 5)] + strength - 3,
+        age: rng.chance(0.5) ? rng.int(28, 34) : undefined,
+      });
+      p.contractYears = 0;
+      p.freeSince = state.season;
+      state.players[p.id] = p;
+    }
   }
-  for (let i = freeAgents; i < 12; i++) {
+  for (let i = freeAgents; i < HOME_FREE_AGENTS; i++) {
     const p = createPlayer(rng, {
       id: state.nextId++,
       clubId: 0,
       nation: state.nation,
       position: rng.pick(ALL_POSITIONS),
-      rating: TIER_QUALITY[rng.int(3, 5)] + NATIONS[state.nation].strength - 3,
-      age: rng.chance(0.5) ? rng.int(29, 34) : undefined,
+      rating: TIER_QUALITY[rng.int(2, 5)] + NATIONS[state.nation].strength - 3,
+      age: rng.chance(0.5) ? rng.int(28, 34) : undefined,
     });
     p.contractYears = 0;
+    p.freeSince = state.season;
     state.players[p.id] = p;
   }
 }
@@ -209,7 +230,9 @@ export function scoutingWeek(state: GameState, rng: Rng, fee: (p: Player) => num
       continue;
     }
     if (!shortlist.has(p.id)) continue;
-    const stars = coverStars(state, p.region);
+    let stars = coverStars(state, p.region);
+    // Listed players and free agents are easy to watch: any scout can check them from afar, a star less sharply.
+    if (stars === 0 && (p.listed || (p.clubId === 0 && !p.abroadClub))) stars = Math.max(0, Math.max(0, ...staffOf(state, 'Scout').map((s) => s.stars)) - 1) || (staffOf(state, 'Scout').length ? 1 : 0);
     if (stars > 0) {
       k.weeksWatched++;
       k.stars = Math.max(k.stars, stars);
@@ -235,4 +258,16 @@ function scoutReport(state: GameState, rng: Rng, a: ScoutAssignment, stars: numb
     state.scouting.known[p.id] = { playerId: p.id, weeksWatched: 0, stars, foundWeek: state.week, foundSeason: state.season };
   }
   return picked;
+}
+
+/** Add or remove a player from the shortlist. Shortlisted players are watched every week, which narrows their band. */
+export function toggleShortlist(state: GameState, playerId: number): boolean {
+  const on = state.scouting.shortlist.includes(playerId);
+  if (on) {
+    state.scouting.shortlist = state.scouting.shortlist.filter((id) => id !== playerId);
+    return false;
+  }
+  state.scouting.shortlist.push(playerId);
+  state.scouting.known[playerId] ??= { playerId, weeksWatched: 0, stars: 0, foundWeek: state.week, foundSeason: state.season };
+  return true;
 }

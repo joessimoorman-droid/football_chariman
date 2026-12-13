@@ -14,7 +14,7 @@ import type {
 import { createManager, initTransferSystems } from './worldgen';
 import { scoutingWeek, regionCost, topUpPools } from './scouting';
 import { coachFactor, physioFactor, refreshStaffMarket } from './staff';
-import { askingPrice, EMBARGO_AFTER_WEEKS, generateBids, levelQuality, managerWishlist, playerValue, windowOpen } from './transfers';
+import { askingPrice, EMBARGO_AFTER_WEEKS, refreshTransferList, generateBids, levelQuality, managerWishlist, playerValue, windowOpen } from './transfers';
 import { academySeasonStart, intakeWeek, youthIntake } from './academy';
 import {
   adjustRelation, aiManagerChanges, maybePoach, relationFactor, topUpFreeManagers,
@@ -140,6 +140,7 @@ export function startSeason(state: GameState): void {
     topUpFreeManagers(state, rng);
     refreshSponsorOffers(state, rng);
   }
+  if (!Object.values(state.players).some((p) => p.listed)) refreshTransferList(state, rng, true);
   const L = leagueWeeks(state.nation);
   state.seasonWeeks = PRESEASON_WEEKS + L;
   state.week = 0;
@@ -261,6 +262,7 @@ export function playWeek(state: GameState): WeekReport {
     if (state.overdraftWeeks === EMBARGO_AFTER_WEEKS) addNews(state, 'Transfer embargo', 'After two months in the red, the league bans you from buying players until the balance is positive again. You can still sell.', 'bad');
   } else state.overdraftWeeks = 0;
   if (state.week > 0 && state.week % 8 === 0) refreshStaffMarket(state, rng);
+  if (state.week > 0 && state.week % 4 === 0) refreshTransferList(state, rng);
   for (const line of tickProjects(state)) addNews(state, 'Building work done', line, 'good');
   repayLoans(state);
   if (refreshSponsorOffers(state, rng) && state.week > 0) addNews(state, 'Sponsor offers', 'Companies want to sponsor the club. Pick a deal in the Club tab.', 'neutral');
@@ -644,6 +646,11 @@ export function beginNextSeason(state: GameState): void {
     state.pendingGroups = null;
   }
 
+  // Free agents nobody signed all season give up on the game.
+  for (const p of Object.values(state.players)) {
+    if (p.clubId === 0 && !p.abroadClub && (p.freeSince ?? 0) <= state.season) delete state.players[p.id];
+  }
+
   // Contracts run down. Your players leave for free when theirs ends.
   const leaving: string[] = [];
   for (const p of Object.values(state.players)) {
@@ -653,8 +660,14 @@ export function beginNextSeason(state: GameState): void {
     if (p.clubId === club.id) {
       leaving.push(fullName(p));
       p.clubId = 0;
+      p.freeSince = state.season;
       p.sellOnPct = undefined;
       p.releaseClause = undefined;
+    } else if (p.clubId > 0 && rng.chance(0.15)) {
+      // Some players at other clubs run down their deals and become free agents.
+      p.clubId = 0;
+      p.listed = false;
+      p.freeSince = state.season;
     } else p.contractYears = rng.int(1, 4);
   }
   if (leaving.length) addNews(state, 'Contracts expired', `Leaving on a free: ${leaving.join(', ')}.`, 'bad');
@@ -703,9 +716,17 @@ export function beginNextSeason(state: GameState): void {
       const replace = Math.max(0, Math.min(5, squad.length - 16));
       for (let i = 0; i < replace; i++) {
         const out = squad[i];
-        if (out.rating < tierQuality - 2 || rng.chance(0.3)) delete state.players[out.id];
+        if (out.rating < tierQuality - 2 || rng.chance(0.3)) {
+          // Released players join the free agents; the weakest drop out of the game.
+          if (out.rating >= tierQuality - 10 && rng.chance(0.4)) {
+            out.clubId = 0;
+            out.listed = false;
+            out.contractYears = 0;
+            out.freeSince = state.season;
+          } else delete state.players[out.id];
+        }
       }
-      const kept = squad.filter((p) => state.players[p.id]);
+      const kept = squad.filter((p) => state.players[p.id] && p.clubId === id);
       while (kept.length < SQUAD.size) {
         const young = rng.chance(0.3);
         const p = createPlayer(rng, {
@@ -734,6 +755,7 @@ export function beginNextSeason(state: GameState): void {
 
   state.season++;
   topUpPools(state, rng);
+  refreshTransferList(state, rng, true);
   topUpFreeManagers(state, rng);
   for (const line of academySeasonStart(state)) addNews(state, 'Academy', line, 'neutral');
   const ended = sponsorNewSeason(state);
