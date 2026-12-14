@@ -605,6 +605,7 @@ table.league.mini .club-cell { max-width: none; }
 .tname .tag { flex-shrink: 0; }
 .tstar { color: #f59e0b; margin-left: 4px; }
 .tpos { font-size: 0.78rem; color: var(--muted); font-weight: 700; }
+.tpos.txi { color: var(--good); }
 .rating-pill.tp { display: inline-block; min-width: 30px; padding: 3px 5px; font-size: 0.8rem; border-radius: 8px; }
 .ptable-table .rating-pill { display: inline-block; min-width: 34px; padding: 3px 6px; font-size: 0.8rem; border-radius: 8px; }
 .tmeter { display: inline-flex; flex-direction: column; gap: 2px; min-width: 34px; font-size: 0.8rem; }

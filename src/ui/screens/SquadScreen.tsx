@@ -238,11 +238,31 @@ const contractCol: Column = {
 
 const contractFilter: RangeFilter = { id: 'contract', label: 'Contract (seasons left)', get: (p) => p.contractYears };
 
+/** Where each player stands in the manager's line-up for the next match. */
+function lineupCol(g: GameState, squad: Player[]): Column {
+  const { lineup } = sideFor(g, playerClub(g).id, squad);
+  const start = new Map(lineup.starters.map((e, i) => [e.playerId, { slot: e.slot, i }]));
+  const bench = new Set(lineup.bench);
+  return {
+    id: 'xi',
+    label: 'XI',
+    title: 'Next match: the position they start in, Sub on the bench, or – when not in the squad',
+    sort: (p) => start.get(p.id)?.i ?? (bench.has(p.id) ? 20 : 30),
+    render: (p) => {
+      const s = start.get(p.id);
+      if (s) return <span className="tpos txi">{s.slot}</span>;
+      if (bench.has(p.id)) return <span className="muted">Sub</span>;
+      return <span className="muted">–</span>;
+    },
+  };
+}
+
 function SquadTable({ g, squad, onPick }: { g: GameState; squad: Player[]; onPick: (p: Player) => void }) {
   const b = bandCache(g);
   const columns: Column[] = [
     nameCol(squadTags(g)),
     posCol,
+    lineupCol(g, squad),
     ageCol,
     ownRating,
     potCol(b),

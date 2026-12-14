@@ -8,7 +8,7 @@ import { leagueWeeks, NATIONS, promotedCount } from './nations';
 import { migrateNames } from './nameMigration';
 import { nameTaken, worldNames } from './nameRegistry';
 import { createPlayer, fullName, monthlyDevelopment, setExpectations, SQUAD_TEMPLATE } from './players';
-import { lineOf } from './positions';
+import { lineOf, migratePositions } from './positions';
 import { Rng } from './rng';
 import type {
   Club, Fixture, GameState, LeagueGroup, MatchResult, NewsItem, ObjectiveLevel, Player, Position, SeasonSummary, TableRow,
@@ -1010,6 +1010,8 @@ export function migrate(state: GameState): GameState {
   eventsOf(state);
   // Saves from before the Onomaverse names: give duplicate players new names, once.
   migrateNames(state);
+  // Saves from before the CD to CB rename.
+  migratePositions(state);
   return state;
 }
 

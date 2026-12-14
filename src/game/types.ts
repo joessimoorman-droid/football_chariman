@@ -4,7 +4,7 @@
 export type NationId = 'ENG' | 'ESP' | 'GER' | 'ITA' | 'FRA' | 'NED' | 'POR' | 'BEL';
 
 export type Position =
-  | 'GK' | 'CD' | 'LB' | 'RB' | 'LWB' | 'RWB'
+  | 'GK' | 'CB' | 'LB' | 'RB' | 'LWB' | 'RWB'
   | 'CDM' | 'CM' | 'CAM' | 'LM' | 'RM' | 'LW' | 'RW' | 'ST';
 
 export type Personality = 'Team player' | 'Leader' | 'Ego' | 'Mercenary' | 'Loyal' | 'Hothead';
