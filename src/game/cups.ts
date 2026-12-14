@@ -312,6 +312,7 @@ function tieMatches(state: GameState, t: CupTie, r: CupRound, competition: CupMa
     const round = t.twoLegs ? `${r.name}, ${leg === 0 ? 'first' : 'second'} leg` : r.name;
     let note: string | undefined;
     if (played && leg === t.legs.length - 1 && t.winner !== undefined) note = tieNote(state, t);
+    else if (!played && t.gateShare !== undefined) note = `Moved to ${anyClub(state, t.home).shortName}'s ground, gate split 50/50`;
     return {
       competition, label: `${name}, ${round}`, short, round, week, when: competition === 'cup' ? `Week ${week + 1}` : `Matchday ${week + 1}`,
       home: h, away: a, neutral: !!t.neutral, played, homeGoals: goals?.[0], awayGoals: goals?.[1], note,
@@ -411,6 +412,67 @@ function exitRound(rounds: CupRound[], id: number): { round: CupRound; by: numbe
   return undefined;
 }
 
+// ---------- moving a home tie to the bigger ground ----------
+
+/** Half the gate goes to the club that gave up its home tie. */
+export const GATE_SHARE = 0.5;
+
+export interface BigStadiumOffer {
+  tie: CupTie;
+  round: CupRound;
+  opponent: Club;
+  week: number;
+  /** Our share of the gate if the crowd turns out as expected. */
+  estimate: number;
+}
+
+/** Ticket price and crowd for a cup tie at a domestic computer club's ground. */
+function aiCupGate(state: GameState, home: Club, away: Club): { crowd: number; price: number } {
+  const tier = tierOf(state, home.id) || 1;
+  const price = defaultTicketPrice(tier);
+  return { crowd: expectedAttendance(home, tier, away.reputation, price, 0.5, CUPS.crowdBoost), price };
+}
+
+/**
+ * The player's next domestic cup home tie against a club with more fans than
+ * the player's ground has seats, not offered yet. The chairman may move it to
+ * the opponent's ground for half the gate.
+ */
+export function bigStadiumOffer(state: GameState): BigStadiumOffer | undefined {
+  const cup = state.cup;
+  if (!cup || cup.winner !== undefined || state.phase !== 'season') return undefined;
+  const round = cup.rounds[cup.rounds.length - 1];
+  const me = state.playerClubId;
+  const tie = round?.ties.find((t) => t.home === me);
+  if (!tie || tie.neutral || tie.moveOffered || tie.gateShare !== undefined || tie.legs.length > 0 || tie.twoLegs) return undefined;
+  // Ties this week are played before the chairman could answer.
+  if (round.weeks[0] <= state.week) return undefined;
+  const opponent = state.clubs[tie.away];
+  const club = state.clubs[me];
+  if (!opponent || opponent.fanbase <= club.stadiumCapacity) return undefined;
+  const { crowd, price } = aiCupGate(state, opponent, club);
+  return { tie, round, opponent, week: round.weeks[0], estimate: Math.round(crowd * price * GATE_SHARE) };
+}
+
+/** Play the tie at the opponent's ground: they become the home side, we get half the gate. */
+export function moveTieToBigStadium(state: GameState, tieId: number): boolean {
+  const cup = state.cup;
+  const round = cup?.rounds[cup.rounds.length - 1];
+  const tie = round?.ties.find((t) => t.id === tieId);
+  const me = state.playerClubId;
+  if (!tie || tie.home !== me || tie.legs.length > 0 || tie.neutral) return false;
+  tie.home = tie.away;
+  tie.away = me;
+  tie.gateShare = me;
+  return true;
+}
+
+/** Finds a tie of the current domestic cup round by id. */
+export function currentCupTie(state: GameState, tieId: number): CupTie | undefined {
+  const cup = state.cup;
+  return cup?.rounds[cup.rounds.length - 1]?.ties.find((t) => t.id === tieId);
+}
+
 // ---------- playing ties ----------
 
 export interface CupWeek {
@@ -459,7 +521,7 @@ function playRound(
     if (t.legs.length !== leg) continue;
     const [h, a] = leg === 0 ? [t.home, t.away] : [t.away, t.home];
     const final = round.name === 'Final';
-    const r = playMatch(state, rng, idx, h, a, t.id * 10 + leg, final ? `${tag}-final` : tag, !!t.neutral, played);
+    const r = playMatch(state, rng, idx, h, a, t.id * 10 + leg, final ? `${tag}-final` : tag, !!t.neutral, played, t.gateShare);
     t.legs.push(leg === 0 ? [r.homeGoals, r.awayGoals] : [r.awayGoals, r.homeGoals]);
     if (t.legs.length === round.weeks.length) decideTie(rng, t);
     results.push(r);
@@ -494,7 +556,7 @@ function cupAttendance(state: GameState, rng: Rng, home: Club, away: Club, neutr
 
 function playMatch(
   state: GameState, rng: Rng, idx: Map<number, Player[]>, homeId: number, awayId: number, fixtureId: number, groupId: string, neutral: boolean,
-  played: Set<number>,
+  played: Set<number>, gateShareTo?: number,
 ): MatchResult {
   const hs = anySide(state, homeId, idx);
   const as = anySide(state, awayId, idx);
@@ -526,6 +588,12 @@ function playMatch(
     // No season tickets in the cups: everyone pays at the gate.
     addMoney(club, 'Matchday tickets', Math.round(attendance * club.finances.ticketPrice * ticketMultiplier(state.stadium)));
     addMoney(club, 'Food and drink', Math.round(attendance * FINANCE.foodPerFan * foodPerFanMultiplier(state.stadium)));
+  }
+  if (away.isPlayer && gateShareTo === away.id && state.clubs[homeId]) {
+    // The home tie was given up for the bigger ground: half the gate, paid in one go.
+    const share = Math.round(attendance * aiCupGate(state, home, away).price * GATE_SHARE);
+    addMoney(club, 'Cup gate share', share);
+    addNews(state, 'Cup gate share paid', `${attendance.toLocaleString('en-GB')} fans at ${home.shortName}'s ground. Half the gate, ${formatMoney(state, share)}, goes to ${club.shortName}.`, 'good');
   }
   return r;
 }

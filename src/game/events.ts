@@ -14,6 +14,7 @@ import { addBond, canAddFeud, DRESSING_ROOM, pickPair, requestCandidate } from '
 import { roundNice, TIER_QUALITY, wageFor } from './config';
 import { addMoney, defaultTicketPrice, formatMoney, formatWage } from './finance';
 import { adjustRelation } from './managers';
+import { bigStadiumOffer, currentCupTie, moveTieToBigStadium } from './cups';
 import { NATIONS } from './nations';
 import { nameTaken } from './nameRegistry';
 import { createPlayer, fullName, SQUAD_TEMPLATE } from './players';
@@ -1049,7 +1050,43 @@ const DEFS: EventDef[] = [
   },
 ];
 
-const BY_KEY = new Map(DEFS.map((d) => [d.key, d]));
+/**
+ * Not random: raised when the cup draw gives the player a home tie against a
+ * club with more fans than the player's ground holds.
+ */
+const CUP_MOVE: EventDef = {
+  key: 'cup_big_stadium',
+  weight: 0,
+  cooldown: 0,
+  setup: (c) => {
+    const o = bigStadiumOffer(c.s);
+    if (!o) return null;
+    return { tieId: o.tie.id, opponent: o.opponent.name, oppShort: o.opponent.shortName, round: o.round.name, week: o.week + 1, estimate: o.estimate, fans: o.opponent.fanbase };
+  },
+  title: (_c, d) => `Play ${d.oppShort} at their ground?`,
+  body: (c, d) =>
+    `The cup draw gives you a home tie against ${d.opponent} in the ${d.round} (week ${d.week}). They have ${(d.fans as number).toLocaleString('en-GB')} fans and your ground holds only ${c.club.stadiumCapacity.toLocaleString('en-GB')}. They offer to play it at their ground instead and split the gate 50/50.`,
+  choices: [
+    {
+      label: 'Play at their ground',
+      hint: (c, d) => `About +${m(c, d.estimate as number)} from half the gate, no home advantage`,
+      apply: (c, d) => {
+        const tie = currentCupTie(c.s, d.tieId as number);
+        if (!tie || !moveTieToBigStadium(c.s, tie.id)) return { text: 'The tie has already been played, so nothing changes.', tone: 'neutral' };
+        return { text: `The tie moves to ${d.oppShort}'s ground. You give up home advantage, but half the gate comes your way after the match, in one payment.`, tone: 'good' };
+      },
+    },
+    {
+      label: 'Keep the home tie',
+      hint: () => 'Home advantage and your usual gate',
+      apply: (_c, d) => {
+        return { text: `The tie stays at home: ${d.oppShort} have to come to you.`, tone: 'neutral' };
+      },
+    },
+  ],
+};
+
+const BY_KEY = new Map([...DEFS, CUP_MOVE].map((d) => [d.key, d]));
 
 export const CHOICE_EVENT_KEYS = DEFS.filter((d) => d.choices).map((d) => d.key);
 export const NEWS_EVENT_KEYS = DEFS.filter((d) => d.news).map((d) => d.key);
@@ -1102,6 +1139,19 @@ export function eventsWeek(state: GameState, rng: Rng): void {
   if (state.phase !== 'season' || state.week < 1 || state.resignRequest || state.career) return;
   const c = ctxFor(state, rng);
   const now = eventWeek(state);
+
+  // A home cup tie against a club too big for our ground: offered as soon as
+  // the draw is made, whatever else is going on.
+  if (!ev.pending) {
+    const data = CUP_MOVE.setup!(c);
+    if (data) {
+      const tie = currentCupTie(state, data.tieId as number);
+      if (tie) tie.moveOffered = true;
+      ev.pending = makePending(c, CUP_MOVE, data);
+      ev.lastSeen[CUP_MOVE.key] = now;
+      return;
+    }
+  }
 
   // The dressing room raises its own events: transfer requests from very
   // unhappy players, and now and then a feud.

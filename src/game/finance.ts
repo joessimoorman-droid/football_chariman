@@ -4,7 +4,7 @@ import type { Club, GameState, NationId } from './types';
 
 export const TYPICAL_FANBASE = [0, 45_000, 18_000, 8_000, 3_500, 1_400];
 
-export const INCOME_KEYS = ['Matchday tickets', 'Season tickets', 'Food and drink', 'Merchandise', 'Sponsors', 'TV money', 'VIP boxes', 'Prize money', 'Player sales', 'Compensation', 'Loans received', 'One-off income'] as const;
+export const INCOME_KEYS = ['Matchday tickets', 'Season tickets', 'Food and drink', 'Merchandise', 'Sponsors', 'TV money', 'VIP boxes', 'Prize money', 'Cup gate share', 'Player sales', 'Compensation', 'Loans received', 'One-off income'] as const;
 export const SPEND_KEYS = ['Player wages', 'Manager wage', 'Staff wages', 'Scouting', 'Club running costs', 'Stadium upkeep', 'Construction', 'Transfer fees', 'Signing fees', 'Manager payouts', 'Loan repayments', 'Interest', 'One-off costs'] as const;
 
 export function defaultTicketPrice(tier: number): number {
