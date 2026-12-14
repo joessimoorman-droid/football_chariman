@@ -7,7 +7,7 @@ import type { NationId, Personality, Player, Position, Trait } from './types';
 
 export const SQUAD_TEMPLATE: Position[] = [
   'GK', 'GK',
-  'CD', 'CD', 'CD', 'CD', 'LB', 'LB', 'RB', 'RB',
+  'CB', 'CB', 'CB', 'CB', 'LB', 'LB', 'RB', 'RB',
   'CDM', 'CDM', 'CM', 'CM', 'CAM', 'LM', 'RM',
   'LW', 'RW', 'ST', 'ST', 'ST',
 ];

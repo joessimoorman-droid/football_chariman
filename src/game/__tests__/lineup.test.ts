@@ -8,13 +8,13 @@ function player(rating: number, positions: Position[]): Player {
 }
 
 describe('pickLineup', () => {
-  it('moves a versatile defender to RB so a natural CD is not played out of position', () => {
+  it('moves a versatile defender to RB so a natural CB is not played out of position', () => {
     const squad = [
       player(60, ['GK']),
       player(62, ['LB']),
-      player(70, ['CD']),
-      player(57, ['CD']), // van Veen
-      player(66, ['CD', 'CDM', 'RB']), // Oosterhuis
+      player(70, ['CB']),
+      player(57, ['CB']), // van Veen
+      player(66, ['CB', 'CDM', 'RB']), // Oosterhuis
       player(60, ['LM']), player(60, ['CM']), player(60, ['CM']), player(60, ['RM']),
       player(60, ['ST']), player(60, ['ST']),
     ];

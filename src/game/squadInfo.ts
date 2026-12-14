@@ -42,7 +42,7 @@ export function pitchRow(slot: Position, formation: string): number {
   switch (slot) {
     case 'GK':
       return 0;
-    case 'CD':
+    case 'CB':
     case 'LB':
     case 'RB':
       return 1;
