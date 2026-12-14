@@ -127,8 +127,12 @@ describe('Continental Champions Cup', () => {
         expect([r.playerMatch!.home, r.playerMatch!.away]).toContain(state.playerClubId);
         matches++;
       }
-      expect(matches).toBeGreaterThanOrEqual(6);
-      if (state.continental!.winner === state.playerClubId) won = state;
+      // A two-legged qualifier can be lost on the day; that seed then just doesn't count.
+      expect(matches).toBeGreaterThanOrEqual(2);
+      if (state.continental!.winner === state.playerClubId) {
+        expect(matches).toBeGreaterThanOrEqual(6);
+        won = state;
+      }
     }
     expect(won).not.toBeNull();
     expect(won!.victory).toMatchObject({ season: won!.continental!.season, seen: false });
