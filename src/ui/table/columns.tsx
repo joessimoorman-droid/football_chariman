@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { formatMoney, formatWage } from '../../game/engine';
+import { wageMultiplier, wageSuffix } from '../../game/finance';
 import { band, bandMid, type Band } from '../../game/scouting';
 import type { GameState, Player } from '../../game/types';
 import type { Column, RangeFilter } from './PlayerTable';
@@ -19,7 +20,7 @@ export function potMid(b: Band): number {
 
 /** Weekly wages shown in the period the player picked in settings. */
 export function wageMult(g: GameState): number {
-  return g.settings.wagePeriod === 'week' ? 1 : g.settings.wagePeriod === 'month' ? 52 / 12 : 52;
+  return wageMultiplier(g);
 }
 
 function wageUnit(g: GameState): string {
@@ -91,8 +92,7 @@ export function moneyCol(g: GameState, id: string, label: string, get: (p: Playe
 }
 
 export function wageCol(g: GameState, get: (p: Player) => number = (p) => p.wage, label = 'Wage', title?: string): Column {
-  const short = g.settings.wagePeriod === 'week' ? '/wk' : g.settings.wagePeriod === 'month' ? '/mo' : '/yr';
-  return { id: 'wage', label: label + short, title: title ?? `Wage ${wageUnit(g)}`, align: 'right', sort: get, render: (p) => formatWage(g, get(p)).replace(/\/(wk|mo|yr)$/, '') };
+  return { id: 'wage', label: label + wageSuffix(g), title: title ?? `Wage ${wageUnit(g)}`, align: 'right', sort: get, render: (p) => formatWage(g, get(p)).replace(/\/(wk|mo|yr)$/, '') };
 }
 
 // ---------- filters ----------

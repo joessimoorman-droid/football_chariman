@@ -1,21 +1,15 @@
-import { formatMoney, playerClub } from '../game/engine';
+import { playerClub } from '../game/engine';
 import { CONTINENTAL_NAME } from '../game/cups';
 import type { GameState } from '../game/types';
-import { Badge, Card } from './common';
+import { Badge } from './common';
+import { CareerReport } from './CareerReport';
 
 /** The game's win condition: shown once, when the club wins the Continental Champions Cup. */
 export function VictoryScreen({ g, onKeepPlaying, onExit }: { g: GameState; onKeepPlaying: () => void; onExit: () => void }) {
   const v = g.victory!;
   const club = playerClub(g);
   const history = club.history;
-  const promotions = g.trophies.filter((t) => t.startsWith('Promotion')).length;
-  const titles = g.trophies.filter((t) => !t.startsWith('Promotion'));
-  const startTier = history[0]?.tier ?? 5;
-  const signings = g.transferLog
-    .filter((t) => t.direction === 'in')
-    .sort((a, b) => b.fee - a.fee)
-    .slice(0, 3)
-    .map((t) => `${t.playerName} (${t.fee ? formatMoney(g, t.fee) : 'free'})`);
+  const startTier = g.record?.start?.tier ?? history[0]?.tier ?? 5;
   return (
     <div className="stack victory">
       <div className="victory-hero" style={{ background: club.kit.primary, color: 'var(--kit1-text)' }}>
@@ -32,37 +26,9 @@ export function VictoryScreen({ g, onKeepPlaying, onExit }: { g: GameState; onKe
           completed Football Chairman.
         </p>
       </div>
-      <Card title="The journey">
-        <div className="kv">
-          <span>Seasons in charge</span>
-          <b>{v.seasons}</b>
-        </div>
-        <div className="kv">
-          <span>Promotions</span>
-          <b>{promotions}</b>
-        </div>
-        <div className="kv">
-          <span>Fans</span>
-          <b>{club.fanbase.toLocaleString()}</b>
-        </div>
-        <div className="kv">
-          <span>Ground</span>
-          <b>
-            {g.stadium.name}, {club.stadiumCapacity.toLocaleString()}
-          </b>
-        </div>
-        <div className="kv">
-          <span>Biggest signings</span>
-          <b>{signings.length ? signings.join(', ') : 'None'}</b>
-        </div>
-      </Card>
-      <Card title="Trophy cabinet">
-        <ul className="plain-list trophy-list">
-          {titles.map((t) => (
-            <li key={t}>🏆 {t}</li>
-          ))}
-        </ul>
-      </Card>
+      <div className="desk-grid">
+        <CareerReport g={g} />
+      </div>
       <button className="btn primary big" onClick={onKeepPlaying}>
         Keep playing ▸
       </button>

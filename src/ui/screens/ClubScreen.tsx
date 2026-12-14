@@ -1,9 +1,9 @@
 import { useState } from 'react';
 import { formatMoney, nextPlayerFixture, playerClub, playerGroup } from '../../game/engine';
 import { defaultTicketPrice, expectedAttendance, seasonTicketHolders } from '../../game/finance';
-import type { Currency, WagePeriod } from '../../game/types';
 import { Bar, Card } from '../common';
 import type { ScreenProps } from '../GameShell';
+import { SettingsPanel } from '../Settings';
 import { ManagerCard } from './ManagerCard';
 import { SponsorsCard } from './SponsorsCard';
 import { StadiumCard } from './StadiumCard';
@@ -106,40 +106,7 @@ function TicketsAndSettings({ g, update }: ScreenProps) {
       </Card>
 
       <Card title="Settings">
-        <div className="field">
-          <span>Currency</span>
-          <div className="segmented">
-            {(['€', '£', '$'] as Currency[]).map((c) => (
-              <button
-                key={c}
-                className={g.settings.currency === c ? 'on' : ''}
-                onClick={() => {
-                  g.settings.currency = c;
-                  update();
-                }}
-              >
-                {c}
-              </button>
-            ))}
-          </div>
-        </div>
-        <div className="field">
-          <span>Show wages per</span>
-          <div className="segmented">
-            {(['week', 'month', 'year'] as WagePeriod[]).map((w) => (
-              <button
-                key={w}
-                className={g.settings.wagePeriod === w ? 'on' : ''}
-                onClick={() => {
-                  g.settings.wagePeriod = w;
-                  update();
-                }}
-              >
-                {w}
-              </button>
-            ))}
-          </div>
-        </div>
+        <SettingsPanel g={g} update={update} />
       </Card>
     </>
   );

@@ -7,6 +7,7 @@ import { openClub } from '../pages/pages';
 import { anyClub, continentalMatchesFor, cupMatchesFor } from '../../game/cups';
 import { ContinentalView, DomesticCupView } from './CupsView';
 import type { ScreenProps } from '../GameShell';
+import { CareerReport } from '../CareerReport';
 
 const ZONE_LABEL: Record<Exclude<Zone, null>, string> = {
   champion: 'Champions',
@@ -47,7 +48,15 @@ export function LeagueScreen({ g }: ScreenProps) {
     return (
       <div className="stack">
         <CompetitionSwitch comp={comp} onChange={setComp} />
-        {comp === 'cup' ? <DomesticCupView g={g} /> : <ContinentalView g={g} />}
+        {comp === 'cup' ? (
+          <DomesticCupView g={g} />
+        ) : comp === 'continental' ? (
+          <ContinentalView g={g} />
+        ) : (
+          <div className="desk-grid">
+            <CareerReport g={g} />
+          </div>
+        )}
       </div>
     );
   }
@@ -180,13 +189,14 @@ export function LeagueScreen({ g }: ScreenProps) {
   );
 }
 
-type Competition = 'league' | 'cup' | 'continental';
+type Competition = 'league' | 'cup' | 'continental' | 'history';
 
 function CompetitionSwitch({ comp, onChange }: { comp: Competition; onChange: (c: Competition) => void }) {
   const items: [Competition, string][] = [
     ['league', 'League'],
     ['cup', 'Cup'],
     ['continental', 'Continental'],
+    ['history', 'History'],
   ];
   return (
     <div className="segmented comp-switch" role="tablist" aria-label="Competition">

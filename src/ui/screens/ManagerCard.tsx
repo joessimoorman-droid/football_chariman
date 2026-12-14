@@ -111,8 +111,8 @@ function AppointSheet({
   return (
     <Sheet title={`Appoint ${target.manager.name}`} onClose={onClose}>
       <div className="field">
-        <span>Weekly wage</span>
-        <Stepper value={wage} onChange={setWage} format={(v) => formatMoney(g, v)} />
+        <span>Wage</span>
+        <Stepper value={wage} onChange={setWage} format={(v) => formatWage(g, v)} />
       </div>
       <div className="field">
         <span>Contract length</span>

@@ -1,5 +1,5 @@
 import { managerWageFor, roundNice, TIER_QUALITY } from './config';
-import { addMoney, formatMoney } from './finance';
+import { addMoney, formatMoney, formatWage } from './finance';
 import { NATIONS } from './nations';
 import type { Rng } from './rng';
 import type { GameState, Manager } from './types';
@@ -59,7 +59,7 @@ export function appointManager(state: GameState, managerId: number, wage: number
   if (!m) return 'That manager is not available.';
   const refuse = managerRefuses(state, m);
   if (refuse) return refuse;
-  if (wage < managerWageDemand(state, m)) return `${m.name} wants at least ${formatMoney(state, managerWageDemand(state, m))} a week.`;
+  if (wage < managerWageDemand(state, m)) return `${m.name} wants at least ${formatWage(state, managerWageDemand(state, m))}.`;
   const owner = Object.values(state.clubs).find((c) => c.managerId === managerId && c.id !== club.id);
   const fee = owner ? buyoutFee(m) : 0;
   const old = state.managers[club.managerId];

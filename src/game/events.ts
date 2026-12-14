@@ -11,7 +11,7 @@
 // the event up again by key.
 
 import { roundNice, TIER_QUALITY, wageFor } from './config';
-import { addMoney, defaultTicketPrice, formatMoney } from './finance';
+import { addMoney, defaultTicketPrice, formatMoney, formatWage } from './finance';
 import { adjustRelation } from './managers';
 import { NATIONS } from './nations';
 import { nameTaken } from './nameRegistry';
@@ -403,12 +403,12 @@ const DEFS: EventDef[] = [
     title: (c, d) => `${fullName(c.s.players[d.playerId as number])}'s agent wants a raise`,
     body: (c, d) => {
       const p = c.s.players[d.playerId as number];
-      return `${p.lastName} is one of your best players and his agent says he is underpaid. He wants ${m(c, d.raise as number)} a week more.`;
+      return `${p.lastName} is one of your best players and his agent says he is underpaid. He wants ${formatWage(c.s, d.raise as number)} more.`;
     },
     choices: [
       {
         label: 'Give him the raise',
-        hint: (c, d) => `+${m(c, d.raise as number)}/wk wages, his morale +20`,
+        hint: (c, d) => `+${formatWage(c.s, d.raise as number)} wages, his morale +20`,
         apply: (c, d) => {
           const p = player(c, d);
           if (!p) return { text: 'He has already left the club.', tone: 'neutral' };
@@ -419,7 +419,7 @@ const DEFS: EventDef[] = [
       },
       {
         label: 'Meet him halfway',
-        hint: (c, d) => `+${m(c, Math.round((d.raise as number) / 2))}/wk, his morale +5`,
+        hint: (c, d) => `+${formatWage(c.s, Math.round((d.raise as number) / 2))}, his morale +5`,
         apply: (c, d) => {
           const p = player(c, d);
           if (!p) return { text: 'He has already left the club.', tone: 'neutral' };
