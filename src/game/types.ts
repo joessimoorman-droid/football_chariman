@@ -42,6 +42,10 @@ export interface Player {
   seasonGoals: number;
   seasonAssists: number;
   seasonRatingSum: number;
+  /** Finished club spells, oldest first (see playerHistory.ts). Missing in saves from before history was kept. */
+  seasons?: PlayerSeason[];
+  /** Where this season's not-yet-recorded stats were played. */
+  stint?: PlayerStint;
   /** Seasons left on the contract, counting the current one. */
   contractYears: number;
   releaseClause?: number;
@@ -69,6 +73,35 @@ export interface Player {
   loan?: PlayerLoan;
   /** Handed in a transfer request at the player club: listed when the chairman agreed, refused otherwise. */
   transferRequest?: 'listed' | 'refused';
+}
+
+/** One club spell in a season. Short keys keep saves small: there is a row for every player every season. */
+export interface PlayerSeason {
+  /** Season (starting year). */
+  s: number;
+  /** Club id; 0 for a club outside the simulated leagues, named in n. */
+  c: number;
+  n?: string;
+  /** League tier of the club that season; 6 is non-league, 0 unknown. */
+  t: number;
+  /** Appearances and goals. */
+  a: number;
+  g: number;
+  /** Assists, when there were any. */
+  as?: number;
+  /** Average match rating times 100, when he played. */
+  r?: number;
+  /** On loan there. */
+  l?: 1;
+}
+
+/** The club a player's open stats this season belong to. */
+export interface PlayerStint {
+  s: number;
+  club: number;
+  name?: string;
+  tier: number;
+  loan?: 1;
 }
 
 /** A spell out on loan (not to be confused with bank loans, see Loan). */

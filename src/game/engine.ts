@@ -8,6 +8,7 @@ import { recordMatch, recordSeasonEnd, recordSeasonRollover } from './career';
 import { applyMatchToPlayers, prepareSide, simulateMatch, type Side } from './match';
 import { leagueWeeks, NATIONS, promotedCount } from './nations';
 import { migrateNames } from './nameMigration';
+import { closeSeasonHistory, noteStints } from './playerHistory';
 import { nameTaken, worldNames } from './nameRegistry';
 import { createPlayer, fullName, monthlyDevelopment, setExpectations, SQUAD_TEMPLATE } from './players';
 import { lineOf, migratePositions } from './positions';
@@ -230,6 +231,7 @@ export function playWeek(state: GameState): WeekReport {
         neutral: groundClosed,
         homeExtra: homeClub.isPlayer ? pitchHomeBonus(state.stadium) : 0,
       });
+      noteStints(state, [...homeSquad, ...awaySquad]);
       applyMatchToPlayers(rng, result, state.players, homeSquad, awaySquad);
       trackLoanMatch(state, result);
       if (homeClub.isPlayer || awayClub.isPlayer) {
@@ -721,6 +723,8 @@ export function beginNextSeason(state: GameState): void {
     state.continental.foreignPlayers = {};
     state.continental.foreignManagers = {};
   }
+  // Every player's season goes into their career history before clubs change and stats reset.
+  closeSeasonHistory(state);
 
   if (state.pendingGroups) {
     for (const g of state.groups) if (state.pendingGroups[g.id]) g.clubIds = state.pendingGroups[g.id];

@@ -12,6 +12,7 @@ import { SQUAD, TIER_QUALITY } from './config';
 import { PRESEASON_WEEKS } from './league';
 import { NATIONS } from './nations';
 import { fullName } from './players';
+import { noteStint } from './playerHistory';
 import { FORMATIONS, lineOf } from './positions';
 import { Rng } from './rng';
 import type { GameState, MatchResult, NewsItem, Player, PlayerLoan } from './types';
@@ -273,6 +274,7 @@ export function nonLeagueWeek(state: GameState, rng: Rng): void {
     const loan = p.loan!;
     if (loan.clubId !== 0 || p.injuryWeeks > 0) continue;
     if (!rng.chance(loan.playShare ?? 0.5)) continue;
+    noteStint(state, p);
     loan.apps++;
     p.seasonApps++;
     p.recentStarts += 1;

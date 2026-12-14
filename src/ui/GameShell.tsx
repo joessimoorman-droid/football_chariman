@@ -18,6 +18,7 @@ import { CareerReport } from './CareerReport';
 import { closeVictory } from '../game/cups';
 import { AlertsPopup, DecisionPopup } from './sim/Popups';
 import { DeadlineBar } from './sim/Deadline';
+import { PagesHost } from './pages/ClubPages';
 import { deadlineDayActive, hourLabel } from '../game/deadline';
 
 export type Tab = 'home' | 'squad' | 'transfers' | 'league' | 'club' | 'finances';
@@ -155,6 +156,7 @@ export function GameShell({
       )}
       {playing && !busy && <DecisionPopup g={g} update={update} />}
       {playing && !busy && <AlertsPopup g={g} update={update} goTo={setTab} />}
+      {playing && <PagesHost g={g} update={update} />}
 
       <nav className="tabbar six" aria-label="Sections">
         <div className="side-brand" aria-hidden="true">

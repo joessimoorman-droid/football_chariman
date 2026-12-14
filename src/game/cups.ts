@@ -2,6 +2,7 @@ import { CUPS, FINANCE, SQUAD, TIER_QUALITY } from './config';
 import { addMoney, defaultTicketPrice, expectedAttendance, formatMoney } from './finance';
 import { computeTable, PRESEASON_WEEKS } from './league';
 import { applyMatchToPlayers, prepareSide, simulateMatch, type Side } from './match';
+import { noteStints } from './playerHistory';
 import { leagueWeeks, NATIONS, NATION_IDS } from './nations';
 import { clubName, shortName, townName } from './names';
 import { worldNames } from './nameRegistry';
@@ -505,6 +506,7 @@ function playMatch(
   const r = simulateMatch(rng, players, hs, as, {
     fixtureId, groupId, week: state.week, attendance, neutral, homeExtra: home.isPlayer && !neutral ? pitchHomeBonus(state.stadium) : 0,
   });
+  noteStints(state, [...hs.squad, ...as.squad]);
   applyMatchToPlayers(rng, r, players, hs.squad, as.squad);
   trackLoanMatch(state, r);
   played.add(homeId);
