@@ -23,6 +23,7 @@ import { PRESEASON_WEEKS } from '../../game/league';
 import { ActiveEffects, EventCard } from './EventCard';
 import { deadlineDayActive, deadlineDayDue, lastWindowWeek } from '../../game/deadline';
 import { DeadlineCard, DeadlinePrompt } from '../sim/Deadline';
+import { ClubLink } from '../pages/PlayerHistory';
 import { QuickSim } from '../sim/QuickSim';
 
 export function HomeScreen({ g, update, goTo, onBusy }: ScreenProps & { goTo: (t: Tab) => void; onBusy?: (busy: boolean) => void }) {
@@ -90,15 +91,15 @@ export function HomeScreen({ g, update, goTo, onBusy }: ScreenProps & { goTo: (t
           <Card className="next-match" style={{ background: 'var(--kit1)', color: 'var(--kit1-text)' }}>
             <div className="next-label">{next.week === g.week ? 'This week' : `Week ${next.week + 1}`} · {group.name}</div>
             <div className="next-teams">
-              <div className="next-team">
+              <ClubLink g={g} id={next.home} className="next-team">
                 <Badge badge={g.clubs[next.home].badge} kit={g.clubs[next.home].kit} size={56} />
                 <div className="next-name">{g.clubs[next.home].shortName}</div>
-              </div>
+              </ClubLink>
               <div className="next-vs">v</div>
-              <div className="next-team">
+              <ClubLink g={g} id={next.away} className="next-team">
                 <Badge badge={g.clubs[next.away].badge} kit={g.clubs[next.away].kit} size={56} />
                 <div className="next-name">{g.clubs[next.away].shortName}</div>
-              </div>
+              </ClubLink>
             </div>
             <div className="next-meta">
               {next.home === club.id ? 'Home' : 'Away'} · {opp.shortName} are {oppPos > 0 && table[oppPos - 1].played > 0 ? ordinal(oppPos) : 'unranked yet'}
@@ -340,15 +341,15 @@ function CupMatchCard({ g, m }: { g: GameState; m: CupMatch }) {
       <div className="next-label">{m.competition === 'continental' ? `After the season · ${m.when}` : 'This week · midweek cup tie'}</div>
       <div className="next-comp">{m.label}</div>
       <div className="next-teams">
-        <div className="next-team">
+        <ClubLink g={g} id={m.home} className="next-team">
           <Badge badge={anyClub(g, m.home).badge} kit={anyClub(g, m.home).kit} size={56} />
           <div className="next-name">{anyClub(g, m.home).shortName}</div>
-        </div>
+        </ClubLink>
         <div className="next-vs">v</div>
-        <div className="next-team">
+        <ClubLink g={g} id={m.away} className="next-team">
           <Badge badge={anyClub(g, m.away).badge} kit={anyClub(g, m.away).kit} size={56} />
           <div className="next-name">{anyClub(g, m.away).shortName}</div>
-        </div>
+        </ClubLink>
       </div>
       <div className="next-meta">
         {m.neutral ? 'Neutral ground' : m.home === club.id ? 'Home' : 'Away'}

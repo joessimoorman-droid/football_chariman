@@ -17,6 +17,7 @@ import { Flag } from '../Flag';
 import type { ScreenProps } from '../GameShell';
 import { Negotiation } from '../transfers/Negotiation';
 import { PlayerTable, useTableFilters, type Column } from '../table/PlayerTable';
+import { PlayerHistory } from '../pages/PlayerHistory';
 import { ageCol, ageFilter, bandCache, moneyCol, moneyFilter, nameCol, ovrCol, ovrFilter, posCol, potCol, potFilter, wageCol, wageFilter } from '../table/columns';
 
 type View = 'market' | 'scouts' | 'offers' | 'history';
@@ -181,7 +182,7 @@ function Market({ g, update }: ScreenProps) {
   );
 }
 
-function MarketPlayer({ g, p, update, onClose }: { g: GameState; p: Player; update: () => void; onClose: () => void }) {
+export function MarketPlayer({ g, p, update, onClose }: { g: GameState; p: Player; update: () => void; onClose: () => void }) {
   const [talking, setTalking] = useState(false);
   const b = band(g, p);
   const known = g.scouting.known[p.id];
@@ -262,6 +263,8 @@ function MarketPlayer({ g, p, update, onClose }: { g: GameState; p: Player; upda
               : 'A well-known name, but nobody at the club has watched them closely.'}
         </div>
       </Card>
+      <h3>Career</h3>
+      <PlayerHistory g={g} p={p} />
       <button
         className="btn big"
         onClick={() => {

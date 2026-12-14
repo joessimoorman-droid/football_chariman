@@ -5,6 +5,8 @@ import { CUPS } from '../../game/config';
 import type { CupRound, CupTie, GameState } from '../../game/types';
 import { Badge, Card } from '../common';
 import { Flag } from '../Flag';
+import { openClub } from '../pages/pages';
+import { ClubLink } from '../pages/PlayerHistory';
 
 /** Shown in the League tab: the domestic cup round by round. */
 export function DomesticCupView({ g }: { g: GameState }) {
@@ -146,7 +148,7 @@ export function ContinentalView({ g }: { g: GameState }) {
                     {table.map((r, i) => {
                       const c = anyClub(g, r.clubId);
                       return (
-                        <tr key={r.clubId} className={`${c.isPlayer ? 'mine' : ''} ${i < 2 ? 'zone-promotion' : 'zone-none'}`}>
+                        <tr key={r.clubId} className={`${c.isPlayer ? 'mine' : ''} ${i < 2 ? 'zone-promotion' : 'zone-none'} tappable-row`} onClick={() => openClub(r.clubId)}>
                           <td className="pos">{i + 1}</td>
                           <td className="left club-cell">
                             <Badge badge={c.badge} kit={c.kit} size={18} />
@@ -213,11 +215,11 @@ function TieRow({ g, t, round, flags }: { g: GameState; t: CupTie; round: CupRou
   const legsLeft = round.weeks.length - t.legs.length;
   const note = tieNote(g, t);
   const side = (id: number, c: typeof h) => (
-    <span className={`tie-club ${t.winner === id ? 'won' : t.winner !== undefined ? 'lost' : ''}`}>
+    <ClubLink g={g} id={id} className={`tie-club ${t.winner === id ? 'won' : t.winner !== undefined ? 'lost' : ''}`}>
       <Badge badge={c.badge} kit={c.kit} size={20} />
       <span className="tie-name">{c.shortName}</span>
       {flags ? <Flag nation={nationOf(g, id)} width={16} /> : <span className="muted tie-tier">T{g.groups.find((x) => x.clubIds.includes(id))?.tier}</span>}
-    </span>
+    </ClubLink>
   );
   return (
     <div className={`tie-row ${mine ? 'mine' : ''}`}>

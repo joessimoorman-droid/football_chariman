@@ -3,6 +3,7 @@ import { clubNames, playerClub, playerGroup } from '../../game/engine';
 import { computeTable, tierRule, zoneFor, type Zone } from '../../game/league';
 import { Badge } from '../common';
 import { useIsDesktop } from '../useIsDesktop';
+import { openClub } from '../pages/pages';
 import { anyClub, continentalMatchesFor, cupMatchesFor } from '../../game/cups';
 import { ContinentalView, DomesticCupView } from './CupsView';
 import type { ScreenProps } from '../GameShell';
@@ -97,7 +98,7 @@ export function LeagueScreen({ g }: ScreenProps) {
                     const zone = zoneFor(g.nation, group.tier, i + 1, group.clubIds.length);
                     if (zone) zones.add(zone);
                     return (
-                      <tr key={r.clubId} className={`${c.isPlayer ? 'mine' : ''} zone-${zone ?? 'none'}`}>
+                      <tr key={r.clubId} className={`${c.isPlayer ? 'mine' : ''} zone-${zone ?? 'none'} tappable-row`} onClick={() => openClub(r.clubId)}>
                         <td className="pos">{i + 1}</td>
                         <td className="left club-cell">
                           <Badge badge={c.badge} kit={c.kit} size={20} />
@@ -150,7 +151,13 @@ export function LeagueScreen({ g }: ScreenProps) {
               const them = home ? f.awayGoals : f.homeGoals;
               const res = f.played ? (us! > them! ? 'W' : us! < them! ? 'L' : 'D') : '';
               return (
-                <div key={f.key} className={`fixture-row ${f.week === g.week && !f.played ? 'now' : ''} ${f.tag ? 'cup' : ''}`} title={f.title || undefined}>
+                <div
+                  key={f.key}
+                  className={`fixture-row tappable-row ${f.week === g.week && !f.played ? 'now' : ''} ${f.tag ? 'cup' : ''}`}
+                  title={f.title || undefined}
+                  role="button"
+                  onClick={() => openClub(home ? f.away : f.home)}
+                >
                   <span className="fx-week">{f.at}</span>
                   <span className="fx-ha">{f.neutral ? 'N' : home ? 'H' : 'A'}</span>
                   {f.tag && <span className="fx-comp">{f.tag}</span>}

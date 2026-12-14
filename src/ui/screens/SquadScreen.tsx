@@ -16,6 +16,7 @@ import type { ScreenProps } from '../GameShell';
 import { PlayerTable, type Column, type RangeFilter } from '../table/PlayerTable';
 import { ageCol, ageFilter, bandCache, moneyCol, moneyFilter, nameCol, posCol, potCol, potFilter, wageCol, wageFilter } from '../table/columns';
 import { LoanSheet, LoansView } from './LoanSheet';
+import { PlayerHistory } from '../pages/PlayerHistory';
 import { loanedOut } from '../../game/loanOut';
 import { academyOf, academyPlaces, ACADEMY_LEAVE_AGE, intakeWeek, promoteToFirstTeam, releaseFromAcademy } from '../../game/academy';
 
@@ -519,6 +520,9 @@ function PlayerSheet({ g, p, squad, update, onClose }: { g: ScreenProps['g']; p:
           </div>
         ))}
       </div>
+
+      <h3>Career</h3>
+      <PlayerHistory g={g} p={p} />
 
       <h3>Contract</h3>
       <div className="kv">

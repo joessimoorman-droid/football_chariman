@@ -681,3 +681,23 @@ table.league.mini .club-cell { max-width: none; }
   .shell.with-deadline { padding-bottom: 80px; }
   .continue-row .quick-sim-btn { padding: 0 28px; }
 }
+
+/* Club and player pages */
+.club-link { background: none; border: 0; padding: 0; margin: 0; font: inherit; color: inherit; text-align: inherit; cursor: pointer; }
+.club-link:hover .tie-name, .club-link:hover .next-name, .club-link.res-team:hover, .club-link.club-cell:hover span { text-decoration: underline; }
+.club-link.chip { background: #eef2f7; padding: 4px 10px; font-size: 0.82rem; font-weight: 700; }
+.tappable-row { cursor: pointer; }
+@media (hover: hover) and (pointer: fine) { tr.tappable-row:hover td, .fixture-row.tappable-row:hover { filter: brightness(0.97); } }
+.ttag { margin-left: 6px; font-size: 0.68rem; font-weight: 800; text-transform: uppercase; background: #e0f2fe; color: #075985; border-radius: 6px; padding: 1px 5px; }
+.page-title { display: flex; align-items: center; gap: 2px; min-width: 0; }
+.page-title-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.page-back { margin-left: -12px; font-size: 1.8rem; line-height: 1; }
+.club-page-head { display: flex; gap: 14px; align-items: center; }
+.history-wrap { overflow-x: auto; }
+table.history-table td { vertical-align: top; }
+table.history-table .club-cell { max-width: 180px; }
+table.history-table .season-cell { white-space: nowrap; font-weight: 700; }
+.history-sub { display: block; font-size: 0.72rem; font-weight: 600; }
+table.history-table tr.current td { background: #f8fafc; }
+table.history-table tr.mine td { background: color-mix(in srgb, var(--kit1) 14%, white); font-weight: 600; }
+table.history-table tfoot td { font-weight: 900; border-top: 2px solid var(--line); }
