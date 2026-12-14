@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { formatMoney, formatWage, playerClub } from '../../game/engine';
+import { formatMoney, formatWage, playerClub, squadOf } from '../../game/engine';
 import { initials } from '../../game/players';
 import { ALL_POSITIONS } from '../../game/positions';
 import {
@@ -16,6 +16,7 @@ import { Avatar, Card, Sheet, Stars } from '../common';
 import { Flag } from '../Flag';
 import type { ScreenProps } from '../GameShell';
 import { Negotiation } from '../transfers/Negotiation';
+import { PlayerSheet } from './SquadScreen';
 import { PlayerTable, useTableFilters, type Column } from '../table/PlayerTable';
 import { PlayerHistory } from '../pages/PlayerHistory';
 import { ageCol, ageFilter, bandCache, moneyCol, moneyFilter, nameCol, ovrCol, ovrFilter, posCol, potCol, potFilter, wageCol, wageFilter } from '../table/columns';
@@ -435,11 +436,15 @@ function AssignSheet({ g, scoutId, onClose, onSave }: { g: GameState; scoutId: n
 
 function Offers({ g, update }: ScreenProps) {
   const [msg, setMsg] = useState<string | null>(null);
+  const [selectedId, setSelectedId] = useState<number | null>(null);
   const open = windowOpen(g);
+  const club = playerClub(g);
+  // Look the player up fresh each render: once he's sold he leaves the squad and the sheet closes.
+  const selected = selectedId != null && g.players[selectedId]?.clubId === club.id ? g.players[selectedId] : null;
   return (
     <>
       {msg && <div className="talk-msg">{msg}</div>}
-      <OwnList g={g} update={update} />
+      <OwnList g={g} update={update} onPick={(p) => setSelectedId(p.id)} />
       <h2 className="section-title">Bids</h2>
       {g.incomingBids.length === 0 && (
         <div className="notice">
@@ -453,7 +458,7 @@ function Offers({ g, update }: ScreenProps) {
           const counter = Math.round((bid.fee * 1.12) / 1000) * 1000;
           return (
             <Card key={bid.id}>
-              <div className="staff-row">
+              <button className="staff-row row-btn" onClick={() => setSelectedId(p.id)} aria-label={`Open ${p.firstName} ${p.lastName}'s profile`}>
                 <Avatar text={initials(p)} kit={playerClub(g).kit} size={40} />
                 <div className="staff-main">
                   <div className="staff-name">
@@ -467,7 +472,7 @@ function Offers({ g, update }: ScreenProps) {
                     Value {formatMoney(g, playerValue(p))} · {p.positions[0]}, {p.age}, rated {Math.round(p.rating)}
                   </div>
                 </div>
-              </div>
+              </button>
               <div className="btn-row">
                 <button
                   className="btn small primary"
@@ -505,12 +510,21 @@ function Offers({ g, update }: ScreenProps) {
           );
         })}
       </div>
+      {selected && (
+        <PlayerSheet
+          g={g}
+          p={selected}
+          squad={squadOf(g, club.id)}
+          update={update}
+          onClose={() => setSelectedId(null)}
+        />
+      )}
     </>
   );
 }
 
 /** Your players on the transfer list, with a way to take them off. */
-function OwnList({ g, update }: ScreenProps) {
+function OwnList({ g, update, onPick }: ScreenProps & { onPick: (p: Player) => void }) {
   const listed = ownListed(g);
   const b = bandCache(g);
   const bids = (p: Player) => g.incomingBids.filter((x) => x.playerId === p.id).length;
@@ -527,7 +541,8 @@ function OwnList({ g, update }: ScreenProps) {
       render: (p) => (
         <button
           className="btn small"
-          onClick={() => {
+          onClick={(e) => {
+            e.stopPropagation();
             setListed(g, p.id, false);
             update();
           }}
@@ -546,7 +561,7 @@ function OwnList({ g, update }: ScreenProps) {
           {Math.round(LISTED_PRICE * 100)}% of their value.
         </div>
       ) : (
-        <PlayerTable id="own-listed" players={listed} columns={columns} defaultSort={{ id: 'ovr', desc: true }} nameFilter={false} positionFilter={false} />
+        <PlayerTable id="own-listed" players={listed} columns={columns} defaultSort={{ id: 'ovr', desc: true }} nameFilter={false} positionFilter={false} onRowClick={onPick} />
       )}
     </>
   );

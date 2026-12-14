@@ -360,6 +360,8 @@ tr.zone-relegation .pos { border-left-color: var(--bad); }
 .player-row.as-div { cursor: default; }
 .row-actions { display: flex; gap: 8px; margin-top: 6px; }
 .staff-row.dim { opacity: 0.55; }
+.staff-row.row-btn { width: 100%; background: transparent; border: 0; border-radius: 12px; font: inherit; color: inherit; text-align: left; cursor: pointer; }
+.staff-row.row-btn:active { background: #f1f5f9; }
 .btn:disabled { opacity: 0.45; }
 .career { text-align: center; }
 
@@ -401,6 +403,7 @@ tr.zone-relegation .pos { border-left-color: var(--bad); }
 }
 @media (hover: hover) and (pointer: fine) {
   .influence-row:hover { background: #f1f5f9; }
+  .staff-row.row-btn:hover { background: #f1f5f9; }
 }
 .pitch { background: #2f7d3a; background-image: repeating-linear-gradient(180deg, rgba(255,255,255,0.05) 0 40px, transparent 40px 80px); border: 3px solid rgba(255,255,255,0.6); border-radius: 16px; padding: 12px 4px; display: flex; flex-direction: column; gap: 12px; }
 .pitch-row { display: flex; justify-content: space-around; gap: 2px; }
