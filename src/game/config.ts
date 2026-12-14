@@ -3,14 +3,15 @@
 
 export const MATCH = {
   /**
-   * Share of each factor in a team's match strength (design doc: rating about
-   * 50%, chemistry 20%, manager 15%, morale and home advantage 15%). Each factor
-   * is on a 0-100 scale before weighting.
+   * Share of each factor in a team's match strength: rating 55%, chemistry 20%,
+   * manager 10%, morale and home advantage 15%. Each factor is on a 0-100 scale
+   * before weighting. Rating outweighs the manager so a clearly better squad is
+   * a clear favourite even under a weak manager.
    */
   weights: {
-    rating: 0.5,
+    rating: 0.55,
     chemistry: 0.2,
-    manager: 0.15,
+    manager: 0.1,
     moraleHome: 0.15,
   },
   /** Points added to the morale/home factor for the home side. */
@@ -18,7 +19,7 @@ export const MATCH = {
   /** Average goals per team when both sides are equal. */
   baseGoals: 1.3,
   /** How strongly a strength gap changes expected goals (per strength point). */
-  gapSensitivity: 0.075,
+  gapSensitivity: 0.1,
   /** Day-to-day luck: standard deviation of a random swing in strength points. */
   luck: 2.5,
   /** Expected goals are clamped to this range. */
