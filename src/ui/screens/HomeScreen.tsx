@@ -149,12 +149,12 @@ export function HomeScreen({ g, update, goTo, onBusy }: ScreenProps & { goTo: (t
 
         {g.phase === 'season' && !g.resignRequest && !g.events?.pending && !deadline && (
           <div className="continue-row">
-            <button className="btn primary big continue" onClick={onContinue}>
+            <button className="btn primary big continue" onClick={() => onContinue()}>
               {cupNow ? 'Continue to cup match ▸' : thisWeek ? 'Continue to match ▸' : preseason ? 'Continue pre-season ▸' : 'Continue to next week ▸'}
             </button>
             <button
               className="btn big quick-sim-btn"
-              onClick={() => (deadlineDayDue(g) ? setDeadlineAsk(true) : setSim(true))}
+              onClick={() => setSim(true)}
               title="Play week after week until something needs you"
             >
               Quick sim ▸▸
@@ -251,6 +251,7 @@ export function HomeScreen({ g, update, goTo, onBusy }: ScreenProps & { goTo: (t
             setFlow(null);
             update();
           }}
+          onBack={() => setFlow(null)}
           update={update}
         />
       )}
@@ -270,6 +271,7 @@ export function HomeScreen({ g, update, goTo, onBusy }: ScreenProps & { goTo: (t
             setCupFlow(null);
             update();
           }}
+          onBack={() => setCupFlow(null)}
           update={update}
         />
       )}
@@ -289,8 +291,18 @@ export function HomeScreen({ g, update, goTo, onBusy }: ScreenProps & { goTo: (t
           </button>
         </Sheet>
       )}
-      {sim && <QuickSim g={g} update={update} onClose={() => setSim(false)} onDeadline={() => setDeadlineAsk(true)} />}
-      {deadlineAsk && <DeadlinePrompt g={g} update={update} onClose={() => setDeadlineAsk(false)} />}
+      {sim && <QuickSim g={g} update={update} onClose={() => setSim(false)} />}
+      {deadlineAsk && (
+        <DeadlinePrompt
+          g={g}
+          update={update}
+          onClose={(choice) => {
+            setDeadlineAsk(false);
+            // Skipping deadline day carries straight on to what Continue was going to do.
+            if (choice === 'skip') onContinue();
+          }}
+        />
+      )}
       <GameVersion />
     </div>
   );

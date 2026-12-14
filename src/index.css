@@ -314,6 +314,7 @@ tr.selected-row td { background: #eef2f7; }
 .ev-text { flex: 1; }
 .ev-club { display: none; }
 .match-actions { display: flex; flex-direction: column; gap: 10px; }
+.match-back { align-self: flex-start; }
 .lineups { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .lineup-col { display: flex; flex-direction: column; gap: 4px; background: var(--card); border-radius: 16px; padding: 8px; }
 .lu-row { display: flex; align-items: center; gap: 6px; padding: 3px 0; }

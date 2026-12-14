@@ -38,7 +38,8 @@ export function playDeadlineHour(state: GameState): string[] {
   if (!d) return [];
   const rng = new Rng(state.rngState);
   d.hour++;
-  const lines = deadlineBids(state, rng, d.hour);
+  // The last turn takes the clock to the 23:00 deadline itself: no new bids arrive then.
+  const lines = d.hour >= DEADLINE_HOURS ? [] : deadlineBids(state, rng, d.hour);
   state.rngState = rng.state;
   const quiet = d.hour === 1 ? 'The phones are on. Clubs are still weighing up their options.' : 'A quiet hour. No new bids.';
   const shown = lines.length ? lines : [quiet];
@@ -48,12 +49,17 @@ export function playDeadlineHour(state: GameState): string[] {
   return lines;
 }
 
-/** Stop early: the window still shuts when the week is played. */
+/** The deadline passes (at 23:00, or early when the chairman is done). Bids still on the table lapse. */
 export function endDeadlineDay(state: GameState): void {
   const d = deadlineDayActive(state);
   if (!d) return;
   d.active = false;
-  d.log.unshift({ hour: d.hour, text: 'The deadline has passed. Deals still on the table lapse when the week is played.', tone: 'neutral' });
+  const lapsed = state.incomingBids.length;
+  state.incomingBids = [];
+  // Bid pop-ups that haven't been read yet would ask for an answer that can no longer be given.
+  if (state.alerts?.length) state.alerts = state.alerts.filter((a) => a.kind !== 'bid');
+  const tail = lapsed ? ` ${lapsed} unanswered bid${lapsed === 1 ? '' : 's'} lapsed.` : '';
+  d.log.unshift({ hour: d.hour, text: `The deadline has passed.${tail}`, tone: 'neutral' });
 }
 
 /** Clock time after this many hours of deadline day, which runs from 11:00 to the 23:00 deadline. */

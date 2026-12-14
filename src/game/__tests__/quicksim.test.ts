@@ -97,11 +97,16 @@ describe('quick sim', () => {
     s.resignRequest = false;
     startDeadlineDay(s);
     expect(simStop(s)?.kind).toBe('deadlineActive');
-    for (let h = 0; h < DEADLINE_HOURS; h++) playDeadlineHour(s);
-    expect(s.deadline?.hour).toBe(DEADLINE_HOURS);
-    expect(deadlineDayActive(s)).toBeNull();
+    for (let h = 0; h < DEADLINE_HOURS - 1; h++) playDeadlineHour(s);
+    expect(deadlineDayActive(s)).not.toBeNull();
     expect(s.incomingBids.length).toBeGreaterThan(bidsBefore);
     expect(s.alerts?.some((a) => a.kind === 'bid')).toBe(true);
+    // The last turn reaches the deadline: unanswered bids lapse and their pop-ups go with them.
+    expect(playDeadlineHour(s)).toEqual([]);
+    expect(s.deadline?.hour).toBe(DEADLINE_HOURS);
+    expect(deadlineDayActive(s)).toBeNull();
+    expect(s.incomingBids).toHaveLength(0);
+    expect(s.alerts?.some((a) => a.kind === 'bid')).toBe(false);
     // Extra hours do nothing once it's over.
     expect(playDeadlineHour(s)).toEqual([]);
 
@@ -122,6 +127,24 @@ describe('quick sim', () => {
     expect(windowOpen(s)).toBe(false);
     expect(s.incomingBids).toHaveLength(0);
     expect(s.alerts?.some((a) => a.kind === 'windowClosed')).toBe(true);
+  });
+
+  it('sends no bid news once the window has shut', () => {
+    for (const seed of [2, 9, 13]) {
+      const s = newGame(seed);
+      while (!deadlineDayDue(s)) {
+        playWeek(s);
+        if (s.events?.pending) answerEvent(s, 0);
+      }
+      const mine = Object.values(s.players).filter((p) => p.clubId === s.playerClubId && !p.academy && !p.loan);
+      for (const p of mine.slice(0, 6)) setListed(s, p.id, true);
+      skipDeadlineDay(s);
+      clearAlerts(s);
+      playWeek(s);
+      expect(windowOpen(s)).toBe(false);
+      expect(s.incomingBids).toHaveLength(0);
+      expect(s.alerts?.some((a) => a.kind === 'bid')).toBe(false);
+    }
   });
 
   it('loads saves from before quick sim and deadline day', () => {
