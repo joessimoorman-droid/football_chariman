@@ -68,7 +68,7 @@ describe('the off-season', () => {
     });
   }
 
-  it('time passes for a club with no matches: building work, wages and recovery carry on', () => {
+  it('time passes for a club with no matches: building work and recovery carry on, with no weekly money', () => {
     const s = newGame('ENG', 5);
     playLeague(s);
     expect(inPlayoffs(s)).toBe(false);
@@ -78,15 +78,17 @@ describe('the off-season', () => {
     const club = playerClub(s);
     const injured = Object.values(s.players).find((p) => p.clubId === club.id)!;
     injured.injuryWeeks = 3;
+    const balance = club.finances.balance;
+    const wagesBefore = club.finances.season['Player wages'];
     for (let i = 0; i < 4; i++) playOffseasonWeek(s);
     expect(s.stadium.pitch).toBe(pitch);
     expect(injured.injuryWeeks).toBe(0);
     playOffseasonWeek(s);
     expect(s.stadium.pitch).toBe(pitch + 1);
-    expect(club.finances.season['Player wages']).toBeLessThan(0);
-    // Off-season weeks carry on the week count and are filed with the season just played.
+    expect(club.finances.season['Player wages']).toBe(wagesBefore);
+    expect(club.finances.balance).toBe(balance);
+    // Off-season weeks carry on the week count.
     expect(s.week).toBe(s.seasonWeeks + 5);
-    expect(club.finances.weeks!.some((w) => w.season === s.season && w.week > s.seasonWeeks)).toBe(true);
     expect(windowOpen(s)).toBe(true);
     // Starting the new season early plays the rest of the off-season in the background.
     const season = s.season;

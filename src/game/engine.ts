@@ -731,8 +731,8 @@ export function playOffseasonMatch(state: GameState): WeekReport {
 
 /**
  * One off-season week for everyone: the playoff and continental matches due
- * (the club's own too, if it has not played it yet), then wages and other
- * weekly money, recovery, scouting and building work.
+ * (the club's own too, if it has not played it yet), then recovery, scouting
+ * and building work. No weekly money is paid or received.
  */
 export function playOffseasonWeek(state: GameState): WeekReport {
   if (state.phase !== 'seasonEnd' || offseasonOver(state)) return { playerMatch: null, groupResults: [] };
@@ -748,17 +748,11 @@ export function playOffseasonWeek(state: GameState): WeekReport {
   const po = playPlayoffWeek(state, rng, idx, week, new Set());
   afterPlayoffMatches(state, rng);
 
-  weeklyFinances(state, club, playerGroup(state).tier);
+  // No weekly money in the off-season (wages, TV, sponsors, upkeep, loan repayments): only matches and transfers move money.
   weeklyPlayerUpkeep(state, idx, rng, true);
   for (const line of scoutingWeek(state, rng, (p) => askingPrice(state, p), levelQuality(state) + 4)) addNews(state, 'Scout report', line, 'neutral');
-  if (club.finances.balance < 0) {
-    state.overdraftWeeks++;
-    if (state.overdraftWeeks === EMBARGO_AFTER_WEEKS) addNews(state, 'Transfer embargo', 'After two months in the red, the league bans you from buying players until the balance is positive again. You can still sell.', 'bad');
-  } else state.overdraftWeeks = 0;
   if (week % 4 === 3) refreshTransferList(state, rng);
   for (const line of tickProjects(state)) addNews(state, 'Building work done', line, 'good');
-  repayLoans(state);
-  overdraftSteps(state, rng);
 
   state.week++;
   state.rngState = rng.state;

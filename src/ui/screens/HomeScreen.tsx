@@ -300,7 +300,7 @@ export function HomeScreen({ g, update, goTo, onBusy }: ScreenProps & { goTo: (t
           {quietWeek.groupResults.length === 0 ? (
             <p className="muted">
               {quietWeek.offseason
-                ? 'Off-season. No match for your club this week, but wages, scouting and building work carry on.'
+                ? 'Off-season. No match for your club this week, but scouting and building work carry on.'
                 : g.week <= 2
                   ? 'Pre-season training. The players are getting fit for the league.'
                   : 'No league match for your club this week.'}

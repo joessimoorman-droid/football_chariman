@@ -63,7 +63,7 @@ export function SeasonEnd({ g, update, blocked }: ScreenProps & { blocked: boole
       </Card>
       {weeksLeft > 0 && (
         <div className="muted small">
-          {weeksLeft} off-season week{weeksLeft === 1 ? '' : 's'} to go before pre-season. Wages, scouting and building work carry on week by week.
+          {weeksLeft} off-season week{weeksLeft === 1 ? '' : 's'} to go before pre-season. Scouting and building work carry on week by week; no wages are paid.
           {!blocked && ' Starting the new season now plays them out in the background.'}
         </div>
       )}

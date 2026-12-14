@@ -2,8 +2,8 @@ import type { ContinentalCup, GameState } from './types';
 
 // The off-season: a run of weeks between the last league week and the next
 // pre-season. The promotion playoffs and the Continental Champions Cup are
-// played in it, and every club's time passes: building work, scouting, wages
-// and injuries carry on week by week whether or not the club has a match.
+// played in it, and every club's time passes: building work, scouting and
+// injuries carry on week by week whether or not the club has a match.
 //
 // Off-season weeks carry on the season's week count, so week numbers in the
 // news and finances keep going up: week 0 of the off-season is
