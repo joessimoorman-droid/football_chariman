@@ -10,6 +10,7 @@ import { createSquad } from './players';
 import { FORMATION_IDS } from './positions';
 import { Rng } from './rng';
 import { assignScout, topUpPools } from './scouting';
+import { startRecord } from './career';
 import { createStaff, refreshStaffMarket } from './staff';
 import type {
   Badge, Club, Difficulty, GameState, Kit, LeagueGroup, Manager, ManagerStyle, NationId, Personality, Player, SetupSliders,
@@ -249,6 +250,7 @@ export function createWorld(opts: NewGameOptions): GameState {
   };
   playerClub.stadiumCapacity = stadiumCapacity(state.stadium);
   initTransferSystems(state, rng);
+  startRecord(state, groups.find((g) => g.clubIds.includes(playerClub.id))?.tier ?? 5);
   state.rngState = rng.state;
   return state;
 }

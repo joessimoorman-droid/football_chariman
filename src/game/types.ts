@@ -244,9 +244,17 @@ export interface SeasonSummary {
   cupNotes?: string[];
 }
 
+export type MoneyStyle = 'short' | 'full';
+
 export interface Settings {
   currency: Currency;
   wagePeriod: WagePeriod;
+  /** Short amounts (€1.2m) or every digit (€1,200,000). Missing in older saves: short. */
+  moneyStyle?: MoneyStyle;
+  /** First-visit tips on each screen. Missing in older saves: on. */
+  tips?: boolean;
+  /** Tips already dismissed. */
+  seenTips?: string[];
 }
 
 export interface SetupSliders {
@@ -497,6 +505,38 @@ export interface GameState {
   namesVersion?: number;
   /** Transfer deadline day for the window that is about to close. Missing in older saves. */
   deadline?: DeadlineDay | null;
+  /** Records kept for the career summary (see career.ts). Missing in older saves; built on first use. */
+  record?: CareerRecord;
+}
+
+/** A club legend: totals for one player across their seasons at the chairman's club. */
+export interface CareerPlayerTotals {
+  name: string;
+  position: string;
+  apps: number;
+  goals: number;
+  seasons: number;
+}
+
+/** What happened in one season, beyond the league finish kept in Club.history. */
+export interface CareerSeasonLog {
+  season: number;
+  topScorer?: { name: string; goals: number };
+  bestPlayer?: { name: string; avg: number };
+  /** How the club did in the domestic and continental cups. */
+  cups: string[];
+}
+
+export interface CareerRecord {
+  /** The club on day one. Missing for careers started before records were kept. */
+  start?: { season: number; tier: number; reputation: number; fanbase: number; capacity: number };
+  seasons: CareerSeasonLog[];
+  /** Player id -> totals from finished seasons. The current season is added live. */
+  players: Record<number, CareerPlayerTotals>;
+  biggestWin?: { us: number; them: number; opponent: string; competition: string; season: number };
+  recordCrowd?: { attendance: number; opponent: string; season: number };
+  peakBalance?: { amount: number; season: number };
+  managers?: string[];
 }
 
 /** Something worth a pop-up: the window opening or closing, a bid, a youth intake. */

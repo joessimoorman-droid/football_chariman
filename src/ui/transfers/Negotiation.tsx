@@ -110,12 +110,12 @@ export function Negotiation({ g, p, renewal = false, onClose, onDone }: { g: Gam
               <b>{formatWage(g, p.wage)}</b>
             </div>
           )}
-          <div className="muted small">Round {Math.min(3, talk.round + 1)} of 3. Wages are per week in negotiations.</div>
+          <div className="muted small">Round {Math.min(3, talk.round + 1)} of 3</div>
           {talk.status === 'open' && (
             <>
               <div className="field">
-                <span>Weekly wage</span>
-                <Stepper value={wage} onChange={setWage} format={(v) => formatMoney(g, v)} />
+                <span>Wage</span>
+                <Stepper value={wage} onChange={setWage} format={(v) => formatWage(g, v)} />
               </div>
               <div className="field">
                 <span>Signing fee</span>
