@@ -3,7 +3,7 @@ import { formatMoney, formatWage, playerClub } from '../../game/engine';
 import { initials } from '../../game/players';
 import { ALL_POSITIONS } from '../../game/positions';
 import {
-  assignScout, band, bandMid, bandText, clubLabel, filterCount, potentialText, regionCost, regionName, regions, searchWeeks, toggleShortlist,
+  assignScout, band, bandText, clubLabel, filterCount, potentialText, regionCost, regionName, regions, searchWeeks, toggleShortlist,
   unassignScout, visiblePlayers,
 } from '../../game/scouting';
 import { staffOf } from '../../game/staff';
@@ -16,6 +16,8 @@ import { Avatar, Card, Sheet, Stars } from '../common';
 import { Flag } from '../Flag';
 import type { ScreenProps } from '../GameShell';
 import { Negotiation } from '../transfers/Negotiation';
+import { PlayerTable, useTableFilters, type Column } from '../table/PlayerTable';
+import { ageCol, ageFilter, bandCache, moneyCol, moneyFilter, nameCol, ovrCol, ovrFilter, posCol, potCol, potFilter, wageCol, wageFilter } from '../table/columns';
 
 type View = 'market' | 'scouts' | 'offers' | 'history';
 
@@ -44,13 +46,14 @@ export function TransfersScreen({ g, update }: ScreenProps) {
 }
 
 function Market({ g, update }: ScreenProps) {
-  const [position, setPosition] = useState<Position | ''>('');
   const [region, setRegion] = useState('');
   const [shortlistOnly, setShortlistOnly] = useState(false);
   const [showStars, setShowStars] = useState(false);
   const [source, setSource] = useState<'scouted' | 'list'>('scouted');
   const [listKind, setListKind] = useState<'all' | 'listed' | 'free'>('all');
   const [selected, setSelected] = useState<Player | null>(null);
+  const filterState = useTableFilters('market');
+  const [filters, setFilters] = filterState;
   const wishes = managerWishlist(g);
   const shortlist = new Set(g.scouting.shortlist);
 
@@ -59,13 +62,38 @@ function Market({ g, update }: ScreenProps) {
       ? visiblePlayers(g)
       : [...(listKind === 'free' ? [] : transferListed(g)), ...(listKind === 'listed' ? [] : freeAgents(g))];
   const list = pool
-    .filter((p) => !position || p.positions.includes(position))
     .filter((p) => !region || p.region === region)
     .filter((p) => !shortlistOnly || shortlist.has(p.id))
-    .filter((p) => showStars || shortlist.has(p.id) || !refusesToTalk(g, p))
-    .map((p) => ({ p, b: band(g, p) }))
-    .sort((a, b) => Number(shortlist.has(b.p.id)) - Number(shortlist.has(a.p.id)) || bandMid(b.b) - bandMid(a.b))
-    .slice(0, 80);
+    .filter((p) => showStars || shortlist.has(p.id) || !refusesToTalk(g, p));
+
+  const b = bandCache(g);
+  const asks = new Map<number, number>();
+  const ask = (p: Player) => {
+    let a = asks.get(p.id);
+    if (a === undefined) asks.set(p.id, (a = askingPrice(g, p)));
+    return a;
+  };
+  const wage = (p: Player) => wageDemand(g, p);
+  const columns: Column[] = [
+    nameCol((p) => (
+      <>
+        {shortlist.has(p.id) && <span className="tstar" title="On your shortlist">★</span>}
+        {p.listed && (
+          <span className="tag listed" title="Transfer listed">
+            L
+          </span>
+        )}
+      </>
+    )),
+    posCol,
+    ageCol,
+    ovrCol(b),
+    potCol(b),
+    moneyCol(g, 'value', 'Value', ask, 'Transfer value: what their club asks. Free agents cost no fee.'),
+    wageCol(g, wage, 'Wage', 'The wage they are likely to ask for'),
+    { id: 'club', label: 'Club', sort: (p) => clubLabel(g, p), className: 'club-col', align: 'left', render: (p) => clubLabel(g, p) },
+  ];
+  const extraActive = Number(!!region) + Number(shortlistOnly) + Number(showStars);
 
   return (
     <>
@@ -95,7 +123,12 @@ function Market({ g, update }: ScreenProps) {
       {wishes.length > 0 && (
         <Card title={`${g.managers[playerClub(g).managerId].name} wants`}>
           {wishes.map((w) => (
-            <button key={w.position} className="wish" style={{ width: '100%', background: 'none', border: 0, textAlign: 'left' }} onClick={() => setPosition(w.position)}>
+            <button
+              key={w.position}
+              className="wish"
+              style={{ width: '100%', background: 'none', border: 0, textAlign: 'left' }}
+              onClick={() => setFilters({ ...filters, position: w.position, ranges: { ...filters.ranges, ovr: { min: String(w.minRating), max: '' } } })}
+            >
               <span className="wish-pos">{w.position}</span>
               <span>
                 <b>Rated {w.minRating}+</b>
@@ -106,57 +139,43 @@ function Market({ g, update }: ScreenProps) {
           <div className="muted small">Tap a need to filter the market. You don't have to follow it.</div>
         </Card>
       )}
-      <div className="filters">
-        <select value={position} onChange={(e) => setPosition(e.target.value as Position | '')} aria-label="Position">
-          <option value="">All positions</option>
-          {ALL_POSITIONS.map((p) => (
-            <option key={p} value={p}>
-              {p}
-            </option>
-          ))}
-        </select>
-        <select value={region} onChange={(e) => setRegion(e.target.value)} aria-label="Region">
-          <option value="">All regions</option>
-          {regions(g).map((r) => (
-            <option key={r} value={r}>
-              {regionName(r)}
-            </option>
-          ))}
-        </select>
-      </div>
-      <label className="row small">
-        <input type="checkbox" checked={shortlistOnly} onChange={(e) => setShortlistOnly(e.target.checked)} style={{ width: 22, height: 22 }} />
-        Shortlist only ({g.scouting.shortlist.length})
-      </label>
-      <label className="row small">
-        <input type="checkbox" checked={showStars} onChange={(e) => setShowStars(e.target.checked)} style={{ width: 22, height: 22 }} />
-        Also show stars who won't join you yet
-      </label>
-      {list.length === 0 && <div className="notice">No players here yet. Your scouts send names every week or two; famous players always show up.</div>}
-      <div className="desk-grid rows">
-        {list.map(({ p, b }) => (
-          <button key={p.id} className="market-row" onClick={() => setSelected(p)}>
-            <Avatar text={initials(p)} kit={p.clubId > 0 ? g.clubs[p.clubId].kit : GREY_KIT} size={40} />
-            <div className="pr-main">
-              <div className="pr-name">
-                {shortlist.has(p.id) && '★ '}
-                {p.firstName} {p.lastName}
-                {p.listed && <span className="tag listed">Listed</span>}
-              </div>
-              <div className="pr-sub">
-                {p.positions.join(' · ')} · {p.age} · {clubLabel(g, p)}
-              </div>
-              <div className="market-fee">{askingPrice(g, p) ? `Asking ${formatMoney(g, askingPrice(g, p))}` : 'Free transfer'}</div>
+      <PlayerTable
+        id="market"
+        players={list}
+        columns={columns}
+        defaultSort={{ id: 'ovr', desc: true }}
+        onRowClick={setSelected}
+        filterState={filterState}
+        ranges={[ageFilter, ovrFilter(b), potFilter(b), moneyFilter('value', 'Transfer value', ask), wageFilter(g, wage)]}
+        extraActive={extraActive}
+        extraFilters={
+          <>
+            <label className="ff">
+              <span>Region</span>
+              <select value={region} onChange={(e) => setRegion(e.target.value)}>
+                <option value="">All regions</option>
+                {regions(g).map((r) => (
+                  <option key={r} value={r}>
+                    {regionName(r)}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <div className="ff ff-checks">
+              <label className="row small">
+                <input type="checkbox" checked={shortlistOnly} onChange={(e) => setShortlistOnly(e.target.checked)} />
+                Shortlist only ({g.scouting.shortlist.length})
+              </label>
+              <label className="row small">
+                <input type="checkbox" checked={showStars} onChange={(e) => setShowStars(e.target.checked)} />
+                Also show stars who won't join you yet
+              </label>
             </div>
-            <div className="bands">
-              <span className="band-pill">{bandText(b)}</span>
-              <span className="pot-pill" title="Potential">
-                pot {potentialText(b)}
-              </span>
-            </div>
-          </button>
-        ))}
-      </div>
+          </>
+        }
+        empty="No players here yet. Your scouts send names every week or two; famous players always show up."
+      />
+      <div className="muted small">Ranges are your scouts' estimates. Filters compare a range by its middle value. Money filters accept amounts like 50k or 1.5m.</div>
       {selected && <MarketPlayer g={g} p={selected} update={update} onClose={() => setSelected(null)} />}
     </>
   );
@@ -489,7 +508,32 @@ function Offers({ g, update }: ScreenProps) {
 
 /** Your players on the transfer list, with a way to take them off. */
 function OwnList({ g, update }: ScreenProps) {
-  const listed = ownListed(g).sort((a, b) => b.rating - a.rating);
+  const listed = ownListed(g);
+  const b = bandCache(g);
+  const bids = (p: Player) => g.incomingBids.filter((x) => x.playerId === p.id).length;
+  const columns: Column[] = [
+    nameCol(),
+    posCol,
+    ageCol,
+    ovrCol(b),
+    moneyCol(g, 'ask', 'Asking', (p) => Math.round(playerValue(p) * LISTED_PRICE), 'Roughly what clubs will bid'),
+    { id: 'bids', label: 'Bids', sort: bids, render: (p) => bids(p) || '–' },
+    {
+      id: 'act',
+      label: '',
+      render: (p) => (
+        <button
+          className="btn small"
+          onClick={() => {
+            setListed(g, p.id, false);
+            update();
+          }}
+        >
+          Unlist
+        </button>
+      ),
+    },
+  ];
   return (
     <>
       <h2 className="section-title">Your transfer list</h2>
@@ -499,33 +543,7 @@ function OwnList({ g, update }: ScreenProps) {
           {Math.round(LISTED_PRICE * 100)}% of their value.
         </div>
       ) : (
-        <Card>
-          {listed.map((p) => {
-            const bids = g.incomingBids.filter((b) => b.playerId === p.id).length;
-            return (
-              <div key={p.id} className="staff-row">
-                <Avatar text={initials(p)} kit={playerClub(g).kit} size={36} />
-                <div className="staff-main">
-                  <div className="staff-name">
-                    {p.firstName} {p.lastName}
-                  </div>
-                  <div className="staff-sub">
-                    {p.positions[0]}, {p.age} · asking ~{formatMoney(g, Math.round(playerValue(p) * LISTED_PRICE))} · {bids ? `${bids} bid${bids > 1 ? 's' : ''}` : 'no bids yet'}
-                  </div>
-                </div>
-                <button
-                  className="btn small"
-                  onClick={() => {
-                    setListed(g, p.id, false);
-                    update();
-                  }}
-                >
-                  Unlist
-                </button>
-              </div>
-            );
-          })}
-        </Card>
+        <PlayerTable id="own-listed" players={listed} columns={columns} defaultSort={{ id: 'ovr', desc: true }} nameFilter={false} positionFilter={false} />
       )}
     </>
   );

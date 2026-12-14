@@ -3,7 +3,6 @@ import { playerChemistry, teamChemistry } from '../../game/chemistry';
 import { formatWage, playerClub, sideFor, squadOf } from '../../game/engine';
 import { effectiveRating, isAvailable } from '../../game/lineup';
 import { initials, shortPlayerName } from '../../game/players';
-import { lineOf, type Line } from '../../game/positions';
 import type { GameState, Player } from '../../game/types';
 import { bidFor, moodOf, moodReason, pitchRow, pitchX, ratingChange } from '../../game/squadInfo';
 import { NATIONS } from '../../game/nations';
@@ -14,16 +13,11 @@ import { LISTED_PRICE, playerValue, releaseCost, releasePlayer, setListed, windo
 import { formatMoney } from '../../game/engine';
 import { Negotiation } from '../transfers/Negotiation';
 import type { ScreenProps } from '../GameShell';
+import { PlayerTable, type Column, type RangeFilter } from '../table/PlayerTable';
+import { ageCol, ageFilter, bandCache, moneyCol, moneyFilter, nameCol, posCol, potCol, potFilter, wageCol, wageFilter } from '../table/columns';
 import { LoanSheet, LoansView } from './LoanSheet';
 import { loanedOut } from '../../game/loanOut';
 import { academyOf, academyPlaces, ACADEMY_LEAVE_AGE, intakeWeek, promoteToFirstTeam, releaseFromAcademy } from '../../game/academy';
-
-const LINES: { id: Line; label: string }[] = [
-  { id: 'GK', label: 'Goalkeepers' },
-  { id: 'DEF', label: 'Defenders' },
-  { id: 'MID', label: 'Midfielders' },
-  { id: 'ATT', label: 'Attackers' },
-];
 
 type View = 'players' | 'lineup' | 'progress' | 'money' | 'mood';
 
@@ -104,24 +98,13 @@ export function SquadScreen({ g, update }: ScreenProps) {
         </Card>
       </div>
 
-      <div className="desk-grid">
-        {LINES.map((line) => {
-          const players = squad.filter((p) => lineOf(p.positions[0]) === line.id);
-          if (players.length === 0) return null;
-          return (
-            <div key={line.id} className="stack-tight">
-              <h2 className="section-title">{line.label}</h2>
-              {players.map((p) => row(p, undefined, <Bar value={p.fitness} height={5} />))}
-            </div>
-          );
-        })}
-      </div>
+      <SquadTable g={g} squad={squad} onPick={setSelected} />
       </>}
 
       {view === 'first' && sub === 'lineup' && <LineupView g={g} squad={squad} row={row} onPick={setSelected} />}
-      {view === 'first' && sub === 'progress' && <ProgressView squad={squad} row={row} />}
-      {view === 'first' && sub === 'money' && <MoneyView g={g} squad={squad} row={row} />}
-      {view === 'first' && sub === 'mood' && <MoodView g={g} squad={squad} row={row} />}
+      {view === 'first' && sub === 'progress' && <ProgressView g={g} squad={squad} onPick={setSelected} />}
+      {view === 'first' && sub === 'money' && <MoneyView g={g} squad={squad} onPick={setSelected} />}
+      {view === 'first' && sub === 'mood' && <MoodView g={g} squad={squad} onPick={setSelected} />}
 
       {selected && <PlayerSheet g={g} p={selected} squad={squad} update={update} onClose={() => setSelected(null)} />}
       {loaning && <LoanSheet g={g} p={loaning} update={update} onClose={() => setLoaning(null)} onDone={() => { setLoaning(null); setView('loans'); }} />}
@@ -220,10 +203,90 @@ function LineupView({ g, squad, row, onPick }: { g: GameState; squad: Player[]; 
   );
 }
 
-function ProgressView({ squad, row }: { squad: Player[]; row: RowFn }) {
-  const sorted = [...squad].sort((a, b) => ratingChange(b) - ratingChange(a) || a.age - b.age);
+/** Injury, ban, listed and bid markers after a player's name. */
+function squadTags(g: GameState) {
+  return (p: Player) => {
+    const bid = bidFor(g, p.id);
+    return (
+      <>
+        {p.injuryWeeks > 0 && <span className="tag bad">✚ {p.injuryWeeks}w</span>}
+        {p.banMatches > 0 && <span className="tag bad">Banned</span>}
+        {p.listed && (
+          <span className="tag listed" title="Transfer listed">
+            L
+          </span>
+        )}
+        {bid && (
+          <span className="tag good" title={`Bid ${formatMoney(g, bid.fee)} from ${bid.fromName}`}>
+            Bid
+          </span>
+        )}
+      </>
+    );
+  };
+}
+
+const ownRating: Column = { id: 'ovr', label: 'Ovr', title: 'Overall rating', sort: (p) => p.rating, render: (p) => <RatingPill value={p.rating} /> };
+
+const contractCol: Column = {
+  id: 'contract',
+  label: 'Contract',
+  title: 'Seasons left on the contract',
+  sort: (p) => p.contractYears,
+  render: (p) => <span className={p.contractYears <= 1 ? 'bad-text' : ''}>{p.contractYears} yr{p.contractYears === 1 ? '' : 's'}</span>,
+};
+
+const contractFilter: RangeFilter = { id: 'contract', label: 'Contract (seasons left)', get: (p) => p.contractYears };
+
+function SquadTable({ g, squad, onPick }: { g: GameState; squad: Player[]; onPick: (p: Player) => void }) {
+  const b = bandCache(g);
+  const columns: Column[] = [
+    nameCol(squadTags(g)),
+    posCol,
+    ageCol,
+    ownRating,
+    potCol(b),
+    { id: 'fit', label: 'Fit', title: 'Fitness', sort: (p) => p.fitness, render: (p) => <Meter value={p.fitness} /> },
+    { id: 'morale', label: 'Mood', title: 'Morale', sort: (p) => p.morale, render: (p) => <Meter value={p.morale} /> },
+    moneyCol(g, 'value', 'Value', playerValue, 'Rough market value'),
+    wageCol(g),
+    contractCol,
+  ];
+  return (
+    <PlayerTable
+      id="squad"
+      players={squad}
+      columns={columns}
+      defaultSort={{ id: 'ovr', desc: true }}
+      onRowClick={onPick}
+      ranges={[ageFilter, { id: 'ovr', label: 'Overall', get: (p) => p.rating }, potFilter(b), moneyFilter('value', 'Value', playerValue), wageFilter(g), contractFilter]}
+    />
+  );
+}
+
+/** A small number with a bar under it, for fitness and morale. */
+function Meter({ value }: { value: number }) {
+  return (
+    <span className="tmeter">
+      {Math.round(value)}
+      <Bar value={value} height={4} />
+    </span>
+  );
+}
+
+function ProgressView({ g, squad, onPick }: { g: GameState; squad: Player[]; onPick: (p: Player) => void }) {
   const up = squad.filter((p) => ratingChange(p) > 0).length;
   const down = squad.filter((p) => ratingChange(p) < 0).length;
+  const b = bandCache(g);
+  const columns: Column[] = [
+    nameCol(squadTags(g)),
+    posCol,
+    ageCol,
+    { id: 'start', label: 'Start', title: 'Rating at the start of the season', sort: (p) => p.seasonStartRating ?? p.rating, render: (p) => Math.round(p.seasonStartRating ?? p.rating) },
+    { ...ownRating, label: 'Now' },
+    { id: 'change', label: '+/−', title: 'Change since the start of the season', sort: ratingChange, render: (p) => <Change n={ratingChange(p)} /> },
+    potCol(b),
+  ];
   return (
     <>
       <div className="grid-2">
@@ -237,29 +300,31 @@ function ProgressView({ squad, row }: { squad: Player[]; row: RowFn }) {
         </Card>
       </div>
       <div className="muted small">Rating now compared with the start of the season. Players develop once a month in training.</div>
-      <div className="desk-grid rows">
-        {sorted.map((p) =>
-          row(
-            p,
-            <div className="pr-right">
-              <Change n={ratingChange(p)} />
-              <RatingPill value={p.rating} />
-            </div>,
-            <div className="pr-sub">
-              Started the season at {Math.round(p.seasonStartRating ?? p.rating)}
-            </div>,
-          ),
-        )}
-      </div>
+      <PlayerTable
+        id="squad-progress"
+        players={squad}
+        columns={columns}
+        defaultSort={{ id: 'change', desc: true }}
+        onRowClick={onPick}
+        ranges={[ageFilter, { id: 'change', label: 'Change this season', get: ratingChange }, potFilter(b)]}
+      />
     </>
   );
 }
 
-function MoneyView({ g, squad, row }: { g: GameState; squad: Player[]; row: RowFn }) {
-  const sorted = [...squad].sort((a, b) => a.contractYears - b.contractYears || playerValue(b) - playerValue(a));
+function MoneyView({ g, squad, onPick }: { g: GameState; squad: Player[]; onPick: (p: Player) => void }) {
   const wageBill = squad.reduce((s, p) => s + p.wage, 0);
   const value = squad.reduce((s, p) => s + playerValue(p), 0);
-  const years = (n: number) => (n <= 1 ? 'Last season of contract' : `${n} seasons left`);
+  const columns: Column[] = [
+    nameCol(squadTags(g)),
+    posCol,
+    ageCol,
+    ownRating,
+    moneyCol(g, 'value', 'Value', playerValue, 'Rough market value'),
+    wageCol(g),
+    contractCol,
+    moneyCol(g, 'clause', 'Clause', (p) => p.releaseClause ?? 0, 'Release clause', '–'),
+  ];
   return (
     <>
       <div className="grid-2">
@@ -273,29 +338,37 @@ function MoneyView({ g, squad, row }: { g: GameState; squad: Player[]; row: RowF
         </Card>
       </div>
       <div className="muted small">Sorted by contract length, expiring first. Value is a rough market value; clubs ask more for key players.</div>
-      <div className="desk-grid rows">
-        {sorted.map((p) =>
-          row(
-            p,
-            <div className="pr-right money">
-              <b>{formatMoney(g, playerValue(p))}</b>
-              <span className="muted small">value</span>
-            </div>,
-            <div className="pr-sub">
-              {formatWage(g, p.wage)} · <span className={p.contractYears <= 1 ? 'bad-text' : ''}>{years(p.contractYears)}</span>
-            </div>,
-          ),
-        )}
-      </div>
+      <PlayerTable
+        id="squad-money"
+        players={squad}
+        columns={columns}
+        defaultSort={{ id: 'contract', desc: false }}
+        onRowClick={onPick}
+        ranges={[ageFilter, moneyFilter('value', 'Value', playerValue), wageFilter(g), contractFilter]}
+      />
     </>
   );
 }
 
-function MoodView({ g, squad, row }: { g: GameState; squad: Player[]; row: RowFn }) {
+function MoodView({ g, squad, onPick }: { g: GameState; squad: Player[]; onPick: (p: Player) => void }) {
   const manager = g.managers[playerClub(g).managerId];
-  const sorted = [...squad].sort((a, b) => a.morale - b.morale);
   const unhappy = squad.filter((p) => p.morale < 50).length;
   const happy = squad.filter((p) => p.morale >= 70).length;
+  const columns: Column[] = [
+    nameCol(squadTags(g)),
+    posCol,
+    {
+      id: 'mood',
+      label: 'Mood',
+      sort: (p) => p.morale,
+      render: (p) => {
+        const mood = moodOf(p);
+        return <span className={`mood-tag ${mood === 'Happy' ? 'good' : mood === 'Content' ? '' : 'bad'}`}>{mood}</span>;
+      },
+    },
+    { id: 'morale', label: 'Morale', sort: (p) => p.morale, render: (p) => <Meter value={p.morale} /> },
+    { id: 'why', label: 'Why', className: 'wrap-col', align: 'left', render: (p) => <span className="muted">{moodReason(p, squad, manager)}</span> },
+  ];
   return (
     <>
       <div className="grid-2">
@@ -309,19 +382,14 @@ function MoodView({ g, squad, row }: { g: GameState; squad: Player[]; row: RowFn
         </Card>
       </div>
       <div className="muted small">Least happy first. Tap a player to see everything that affects them.</div>
-      <div className="desk-grid rows">
-        {sorted.map((p) => {
-          const mood = moodOf(p);
-          return row(
-            p,
-            <span className={`mood-tag ${mood === 'Happy' ? 'good' : mood === 'Content' ? '' : 'bad'}`}>{mood}</span>,
-            <>
-              <div className="pr-sub">{moodReason(p, squad, manager)}</div>
-              <Bar value={p.morale} height={5} />
-            </>,
-          );
-        })}
-      </div>
+      <PlayerTable
+        id="squad-mood"
+        players={squad}
+        columns={columns}
+        defaultSort={{ id: 'morale', desc: false }}
+        onRowClick={onPick}
+        ranges={[{ id: 'morale', label: 'Morale', get: (p) => p.morale }]}
+      />
     </>
   );
 }
@@ -501,8 +569,10 @@ function PlayerSheet({ g, p, squad, update, onClose }: { g: ScreenProps['g']; p:
 
 function AcademyView({ g, update, onLoan }: ScreenProps & { onLoan: (p: Player) => void }) {
   const club = playerClub(g);
-  const kids = academyOf(g).sort((a, b) => b.potential - a.potential);
+  const kids = academyOf(g);
   const [msg, setMsg] = useState<string | null>(null);
+  const [picked, setPicked] = useState<Player | null>(null);
+  const bands = bandCache(g);
   const weeksToIntake = intakeWeek(g) - g.week;
   return (
     <>
@@ -523,47 +593,63 @@ function AcademyView({ g, update, onLoan }: ScreenProps & { onLoan: (p: Player) 
         </p>
       </Card>
       {msg && <div className="talk-msg">{msg}</div>}
-      {kids.length === 0 && <p className="muted small">The academy is empty until the next intake.</p>}
-      <div className="desk-grid rows">
-        {kids.map((p) => (
-          <div key={p.id} className="player-row as-div">
-            <Avatar text={initials(p)} kit={club.kit} size={40} />
-            <div className="pr-main">
-              <div className="pr-name">
-                {p.firstName} {p.lastName}
-              </div>
-              <div className="pr-sub">
-                {p.positions.join(' · ')} · {p.age} · potential {potentialText(band(g, p))}
-              </div>
-              <div className="row-actions">
-                <button
-                  className="btn small primary"
-                  onClick={() => {
-                    setMsg(promoteToFirstTeam(g, p.id) ?? `${p.firstName} ${p.lastName} joins the first team.`);
-                    update();
-                  }}
-                >
-                  Promote
-                </button>
-                <button className="btn small" onClick={() => onLoan(p)}>
-                  Loan out
-                </button>
-                <button
-                  className="btn small ghost"
-                  onClick={() => {
-                    releaseFromAcademy(g, p.id);
-                    setMsg(`${p.firstName} ${p.lastName} has been released.`);
-                    update();
-                  }}
-                >
-                  Release
-                </button>
+      <PlayerTable
+        id="academy"
+        players={kids}
+        columns={[nameCol(), posCol, ageCol, ownRating, potCol(bands)]}
+        defaultSort={{ id: 'pot', desc: true }}
+        onRowClick={setPicked}
+        ranges={[ageFilter, { id: 'ovr', label: 'Overall', get: (p) => p.rating }, potFilter(bands)]}
+        empty="The academy is empty until the next intake."
+      />
+      <div className="muted small">Tap a youngster to promote, loan out or release him.</div>
+      {picked && (
+        <Sheet title={`${picked.firstName} ${picked.lastName}`} onClose={() => setPicked(null)}>
+          <div className="player-head">
+            <Avatar text={initials(picked)} kit={club.kit} size={56} />
+            <div>
+              <div className="chips">
+                <span className="chip">{picked.positions.join(' · ')}</span>
+                <span className="chip">Age {picked.age}</span>
+                <span className="chip">Potential {potentialText(bands(picked))}</span>
               </div>
             </div>
-            <RatingPill value={p.rating} />
+            <RatingPill value={picked.rating} />
           </div>
-        ))}
-      </div>
+          <div className="btn-row">
+            <button
+              className="btn primary"
+              onClick={() => {
+                setMsg(promoteToFirstTeam(g, picked.id) ?? `${picked.firstName} ${picked.lastName} joins the first team.`);
+                setPicked(null);
+                update();
+              }}
+            >
+              Promote
+            </button>
+            <button
+              className="btn"
+              onClick={() => {
+                onLoan(picked);
+                setPicked(null);
+              }}
+            >
+              Loan out
+            </button>
+            <button
+              className="btn ghost"
+              onClick={() => {
+                releaseFromAcademy(g, picked.id);
+                setMsg(`${picked.firstName} ${picked.lastName} has been released.`);
+                setPicked(null);
+                update();
+              }}
+            >
+              Release
+            </button>
+          </div>
+        </Sheet>
+      )}
     </>
   );
 }

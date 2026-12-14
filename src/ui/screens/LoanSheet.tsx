@@ -5,7 +5,9 @@ import {
 } from '../../game/loanOut';
 import { initials } from '../../game/players';
 import type { GameState, Player } from '../../game/types';
-import { Avatar, Bar, Card, RatingPill, Sheet } from '../common';
+import { Avatar, Card, RatingPill, Sheet } from '../common';
+import { PlayerTable, type Column } from '../table/PlayerTable';
+import { ageCol, bandCache, nameCol, posCol, potCol } from '../table/columns';
 
 const GREY_KIT = { primary: '#64748b', secondary: '#e2e8f0' };
 
@@ -115,7 +117,7 @@ function sharpnessText(p: Player): string {
 
 /** Your players out on loan, and youngsters who could do with one. */
 export function LoansView({ g, update, onLoan }: { g: GameState; update: () => void; onLoan: (p: Player) => void }) {
-  const out = loanedOut(g).sort((a, b) => a.age - b.age);
+  const out = loanedOut(g);
   const [msg, setMsg] = useState<string | null>(null);
   const club = g.clubs[g.playerClubId];
   // Young players outside the manager's best XI: good loan candidates.
@@ -124,6 +126,62 @@ export function LoansView({ g, update, onLoan }: { g: GameState; update: () => v
     .filter((p) => p.clubId === g.playerClubId && !p.loan && p.age <= 23 && p.potential > p.rating + 3 && (p.academy || ['Squad player', 'Bench'].includes(role(p))))
     .sort((a, b) => a.age - b.age || b.rating - a.rating)
     .slice(0, 8);
+  const academyTag = (p: Player) => p.academy && <span className="tag">Academy</span>;
+  const loanChange = (p: Player) => Math.round(p.rating) - Math.round(p.loan!.startRating);
+  const outColumns: Column[] = [
+    nameCol((p) => (
+      <>
+        {academyTag(p)}
+        {p.injuryWeeks > 0 && <span className="tag bad">✚ {p.injuryWeeks}w</span>}
+      </>
+    )),
+    posCol,
+    ageCol,
+    {
+      id: 'club',
+      label: 'At',
+      align: 'left',
+      className: 'club-col',
+      sort: (p) => p.loan!.clubName,
+      render: (p) => {
+        const loan = p.loan!;
+        return (
+          <span title={loan.clubId ? g.groups.find((x) => x.clubIds.includes(loan.clubId))?.name ?? `tier ${loan.tier}` : 'non-league'}>{loan.clubName}</span>
+        );
+      },
+    },
+    { id: 'apps', label: 'Apps', sort: (p) => p.loan!.apps, render: (p) => p.loan!.apps },
+    { id: 'goals', label: 'Gls', title: 'Goals', sort: (p) => p.loan!.goals, render: (p) => p.loan!.goals },
+    { id: 'ovr', label: 'Ovr', sort: (p) => p.rating, render: (p) => <RatingPill value={p.rating} /> },
+    {
+      id: 'change',
+      label: '+/−',
+      title: 'Rating change since the loan began',
+      sort: loanChange,
+      render: (p) => {
+        const c = loanChange(p);
+        return <span className={`delta ${c > 0 ? 'up' : c < 0 ? 'down' : ''}`}>{c > 0 ? `+${c}` : c < 0 ? `−${-c}` : '±0'}</span>;
+      },
+    },
+    { id: 'sharp', label: 'Playing', align: 'left', sort: (p) => matchSharpness(p), render: (p) => <span className="muted">{sharpnessText(p)}</span> },
+    { id: 'back', label: 'Returns', align: 'left', render: (p) => <span className="muted">{returnText(g, p.loan!)}</span> },
+    {
+      id: 'act',
+      label: '',
+      render: (p) => (
+        <button
+          className="btn small ghost"
+          onClick={() => {
+            endLoan(g, p.id, true);
+            setMsg(`${p.firstName} ${p.lastName} is back at ${club.shortName}.`);
+            update();
+          }}
+        >
+          Recall
+        </button>
+      ),
+    },
+  ];
   return (
     <>
       <Card title="Players out on loan">
@@ -133,75 +191,40 @@ export function LoansView({ g, update, onLoan }: { g: GameState; update: () => v
         </p>
       </Card>
       {msg && <div className="talk-msg">{msg}</div>}
-      {out.length === 0 && <p className="muted small">Nobody is out on loan.</p>}
-      <div className="desk-grid rows">
-        {out.map((p) => {
-          const loan = p.loan!;
-          const change = Math.round(p.rating) - Math.round(loan.startRating);
-          return (
-            <div key={p.id} className="player-row as-div">
-              <Avatar text={initials(p)} kit={loan.clubId ? g.clubs[loan.clubId]?.kit ?? GREY_KIT : GREY_KIT} size={40} />
-              <div className="pr-main">
-                <div className="pr-name">
-                  {p.firstName} {p.lastName}
-                  {p.academy && <span className="tag">Academy</span>}
-                  {p.injuryWeeks > 0 && <span className="tag bad">✚ {p.injuryWeeks}w</span>}
-                </div>
-                <div className="pr-sub">
-                  {p.positions[0]} · {p.age} · at {loan.clubName} ({loan.clubId ? g.groups.find((x) => x.clubIds.includes(loan.clubId))?.name ?? `tier ${loan.tier}` : 'non-league'})
-                </div>
-                <div className="pr-sub">
-                  {loan.apps} apps · {loan.goals} goals · {Math.round(loan.startRating)} → {Math.round(p.rating)}{' '}
-                  <span className={`delta ${change > 0 ? 'up' : change < 0 ? 'down' : ''}`}>{change > 0 ? `+${change}` : change < 0 ? `−${-change}` : '±0'}</span>
-                </div>
-                <div className="pr-sub">
-                  {sharpnessText(p)} · {returnText(g, loan)}
-                </div>
-                <Bar value={matchSharpness(p) * 100} height={5} />
-                <div className="row-actions">
-                  <button
-                    className="btn small ghost"
-                    onClick={() => {
-                      endLoan(g, p.id, true);
-                      setMsg(`${p.firstName} ${p.lastName} is back at ${club.shortName}.`);
-                      update();
-                    }}
-                  >
-                    Recall
-                  </button>
-                </div>
-              </div>
-              <RatingPill value={p.rating} />
-            </div>
-          );
-        })}
-      </div>
+      <PlayerTable
+        id="loans-out"
+        players={out}
+        columns={outColumns}
+        defaultSort={{ id: 'age', desc: false }}
+        nameFilter={false}
+        positionFilter={false}
+        empty="Nobody is out on loan."
+      />
       {candidates.length > 0 && (
         <>
           <h2 className="section-title">Could do with a loan</h2>
-          <div className="muted small">Young players with room to grow who are outside the manager's first choices.</div>
-          <div className="desk-grid rows">
-            {candidates.map((p) => (
-              <div key={p.id} className="player-row as-div">
-                <Avatar text={initials(p)} kit={club.kit} size={40} />
-                <div className="pr-main">
-                  <div className="pr-name">
-                    {p.firstName} {p.lastName}
-                    {p.academy && <span className="tag">Academy</span>}
-                  </div>
-                  <div className="pr-sub">
-                    {p.positions.join(' · ')} · {p.age} · {p.academy ? 'No first-team football' : role(p) === 'Bench' ? 'Mostly on the bench' : 'On the fringes'}
-                  </div>
-                  <div className="row-actions">
-                    <button className="btn small primary" onClick={() => onLoan(p)}>
-                      Find a loan
-                    </button>
-                  </div>
-                </div>
-                <RatingPill value={p.rating} />
-              </div>
-            ))}
-          </div>
+          <div className="muted small">Young players with room to grow who are outside the manager's first choices. Tap one to find a loan.</div>
+          <PlayerTable
+            id="loan-candidates"
+            players={candidates}
+            columns={[
+              nameCol(academyTag),
+              posCol,
+              ageCol,
+              { id: 'ovr', label: 'Ovr', sort: (p) => p.rating, render: (p) => <RatingPill value={p.rating} /> },
+              potCol(bandCache(g)),
+              {
+                id: 'role',
+                label: 'Now',
+                align: 'left',
+                render: (p) => <span className="muted">{p.academy ? 'No first-team football' : role(p) === 'Bench' ? 'Mostly on the bench' : 'On the fringes'}</span>,
+              },
+            ]}
+            defaultSort={{ id: 'age', desc: false }}
+            onRowClick={onLoan}
+            nameFilter={false}
+            positionFilter={false}
+          />
         </>
       )}
     </>
