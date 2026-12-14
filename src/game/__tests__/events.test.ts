@@ -52,6 +52,9 @@ describe('club events', () => {
         s.clubs[s.playerClubId].finances.ticketPrice = 200;
         s.sponsors = s.sponsorOffers.slice(0, 1);
         for (const p of Object.values(s.players)) if (p.clubId === s.playerClubId) p.nationality = 'ESP';
+        // A very unhappy player, for a transfer request.
+        const sad = Object.values(s.players).find((p) => p.clubId === s.playerClubId && !p.academy);
+        if (sad) sad.morale = 20;
         const ev = buildEvent(s, new Rng(5), key);
         expect(ev, key).not.toBeNull();
         if (!ev || i >= ev.choices.length) continue;

@@ -4,24 +4,26 @@ import { effectiveRating, lineupRating, pickLineup, type Lineup } from './lineup
 import { lineOf } from './positions';
 import { shortPlayerName } from './players';
 import type { Rng } from './rng';
-import type { Club, LineupEntry, Manager, MatchEvent, MatchResult, Player, StrengthBreakdown } from './types';
+import type { Bond, Club, LineupEntry, Manager, MatchEvent, MatchResult, Player, StrengthBreakdown } from './types';
 
 export interface Side {
   club: Club;
   manager: Manager;
   squad: Player[];
   lineup: Lineup;
+  /** Friendships and feuds, kept only for the player club. */
+  bonds?: Bond[];
 }
 
-export function prepareSide(club: Club, manager: Manager, squad: Player[]): Side {
-  return { club, manager, squad, lineup: pickLineup(squad, manager) };
+export function prepareSide(club: Club, manager: Manager, squad: Player[], bonds?: Bond[]): Side {
+  return { club, manager, squad, lineup: pickLineup(squad, manager), ...(bonds?.length ? { bonds } : {}) };
 }
 
 /** Team strength on a 0-100 scale, built from the weighted factors in config. */
 export function strength(side: Side, players: Record<number, Player>, home: boolean, homeExtra = 0): StrengthBreakdown {
   const xi = side.lineup.starters.map((e) => players[e.playerId]);
   const rating = lineupRating(side.lineup.starters, players);
-  const chemistry = teamChemistry(xi, side.squad, side.manager);
+  const chemistry = teamChemistry(xi, side.squad, side.manager, side.bonds);
   const naturalShare = side.lineup.starters.filter((e) => players[e.playerId].positions.includes(e.slot)).length / 11;
   const manager = side.manager.quality * (0.9 + 0.1 * naturalShare);
   const morale = xi.length ? xi.reduce((s, p) => s + p.morale, 0) / xi.length : 50;

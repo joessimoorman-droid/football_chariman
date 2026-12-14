@@ -1,3 +1,4 @@
+import { dressingRoomOf } from './dressingRoom';
 import { stadiumCapacity, stadiumFor } from './stadium';
 import { managerWageFor, SETUP, TIER_QUALITY, TIER_SPREAD } from './config';
 import { TYPICAL_FANBASE } from './finance';
@@ -250,6 +251,7 @@ export function createWorld(opts: NewGameOptions): GameState {
   playerClub.stadiumCapacity = stadiumCapacity(state.stadium);
   initTransferSystems(state, rng);
   state.rngState = rng.state;
+  dressingRoomOf(state);
   return state;
 }
 
