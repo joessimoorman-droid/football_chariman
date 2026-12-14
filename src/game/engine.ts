@@ -14,7 +14,7 @@ import type {
 import { createManager, initTransferSystems } from './worldgen';
 import { scoutingWeek, regionCost, topUpPools } from './scouting';
 import { coachFactor, physioFactor, refreshStaffMarket } from './staff';
-import { askingPrice, EMBARGO_AFTER_WEEKS, refreshTransferList, generateBids, levelQuality, managerWishlist, playerValue, windowOpen } from './transfers';
+import { askingPrice, EMBARGO_AFTER_WEEKS, SUMMER_WINDOW_WEEKS, windowStatus, refreshTransferList, generateBids, levelQuality, managerWishlist, playerValue, windowOpen } from './transfers';
 import { academySeasonStart, intakeWeek, youthIntake } from './academy';
 import { anyClub, cupSeasonNotes, finishContinental, migrateCups, playCupTies, setupCups, startContinental } from './cups';
 import { endLoan, loanWageBill, nonLeagueWeek, playingClubId, returnFinishedLoans, trackLoanMatch, trainingFor } from './loanOut';
@@ -23,6 +23,7 @@ import {
 } from './managers';
 import { refreshSponsorOffers, repayLoans, sponsorIncome, sponsorNewSeason, sponsorSeasonEnd } from './money';
 import { effectMultiplier, eventsOf, eventsWeek } from './events';
+import { pushAlert } from './alerts';
 import {
   allStandsClosed, demandMultiplier, foodPerFanMultiplier, pitchHomeBonus, pitchInjuryFactor, shopMultiplier, stadiumFor,
   stadiumCapacity, stadiumUpkeepFor, tickProjects, ticketMultiplier, vipIncomePerMatch,
@@ -194,6 +195,9 @@ export function playWeek(state: GameState): WeekReport {
   const club = playerClub(state);
   const pGroup = playerGroup(state);
   if (state.midweekPlayed !== state.season * 100 + state.week) club.finances.lastWeek = {};
+  const wasOpen = windowOpen(state);
+  const bidsBefore = new Set(state.incomingBids.map((b) => b.id));
+  const managerBefore = club.managerId;
   state.midweekPlayed = undefined;
   // Cup ties come first, midweek. Normally the home screen has already played them.
   playCupTies(state, rng, idx);
@@ -269,6 +273,11 @@ export function playWeek(state: GameState): WeekReport {
   weeklyPlayerUpkeep(state, idx, rng);
   for (const line of scoutingWeek(state, rng, (p) => askingPrice(state, p), levelQuality(state) + 4)) addNews(state, 'Scout report', line, 'neutral');
   generateBids(state, rng);
+  const newBids = state.incomingBids.filter((b) => !bidsBefore.has(b.id));
+  if (newBids.length) {
+    const lines = newBids.map((b) => `${b.fromName} offer ${formatMoney(state, b.fee)} for ${fullName(state.players[b.playerId])}.`);
+    pushAlert(state, 'bid', newBids.length === 1 ? 'A bid for one of your players' : `${newBids.length} bids for your players`, `${lines.join(' ')} Answer in the Transfers tab within 2 weeks.`);
+  }
   if (club.finances.balance < 0) {
     state.overdraftWeeks++;
     if (state.overdraftWeeks === EMBARGO_AFTER_WEEKS) addNews(state, 'Transfer embargo', 'After two months in the red, the league bans you from buying players until the balance is positive again. You can still sell.', 'bad');
@@ -277,12 +286,21 @@ export function playWeek(state: GameState): WeekReport {
   if (state.week > 0 && state.week % 4 === 0) refreshTransferList(state, rng);
   for (const line of tickProjects(state)) addNews(state, 'Building work done', line, 'good');
   repayLoans(state);
-  if (refreshSponsorOffers(state, rng) && state.week > 0) addNews(state, 'Sponsor offers', 'Companies want to sponsor the club. Pick a deal in the Club tab.', 'neutral');
+  if (refreshSponsorOffers(state, rng) && state.week > 0) {
+    addNews(state, 'Sponsor offers', 'Companies want to sponsor the club. Pick a deal in the Club tab.', 'neutral');
+    pushAlert(state, 'sponsor', 'Sponsor offers', 'Companies want to sponsor the club. Pick a deal in Club → Sponsors.', 'good');
+  }
   overdraftSteps(state, rng);
   managerWeek(state, rng);
+  if (club.managerId !== managerBefore) {
+    const latest = state.news.find((n) => n.tone === 'bad' && n.week === state.week && n.season === state.season);
+    pushAlert(state, 'manager', latest?.title ?? 'Your manager has gone', latest?.body ?? 'A caretaker is in charge. Appoint a new manager under Club → People.', 'bad');
+  }
   if (state.week === intakeWeek(state)) {
     const kids = youthIntake(state, rng);
-    addNews(state, 'Youth intake arrives', `${kids.length} youngsters join the academy: ${kids.map((p) => `${fullName(p)} (${p.positions[0]}, ${p.age})`).join(', ')}. See them under Squad → Academy.`, 'good');
+    const body = `${kids.length} youngsters join the academy: ${kids.map((p) => `${fullName(p)} (${p.positions[0]}, ${p.age})`).join(', ')}. See them under Squad → Academy.`;
+    addNews(state, 'Youth intake arrives', body, 'good');
+    pushAlert(state, 'youth', 'Youth intake arrives', body, 'good');
   }
   checkResignation(state);
   eventsWeek(state, rng);
@@ -296,7 +314,28 @@ export function playWeek(state: GameState): WeekReport {
   returnFinishedLoans(state);
 
   if (state.week >= state.seasonWeeks) endSeason(state);
+  else windowAlerts(state, wasOpen);
   return { playerMatch, groupResults };
+}
+
+/** Pop-ups for the transfer window opening or shutting this week. */
+export function windowAlerts(state: GameState, wasOpen: boolean): void {
+  const open = windowOpen(state);
+  if (open === wasOpen) return;
+  const status = windowStatus(state);
+  if (open) {
+    pushAlert(state, 'windowOpen', state.phase === 'seasonEnd' || state.week < SUMMER_WINDOW_WEEKS ? 'The summer transfer window is open' : 'The winter transfer window is open', `You can buy and sell players again. ${status.detail}`, 'good');
+  } else {
+    const left = state.incomingBids.length;
+    if (left) state.incomingBids = [];
+    pushAlert(
+      state,
+      'windowClosed',
+      'The transfer window has closed',
+      `No more buying or selling for now.${left ? ` ${left} unanswered bid${left === 1 ? '' : 's'} lapsed.` : ''} ${status.detail}`,
+      'neutral',
+    );
+  }
 }
 
 /** Play this week's midweek cup ties on their own, before the weekend's league matches. */
@@ -622,6 +661,7 @@ export function endSeason(state: GameState): void {
     cupNotes: cupSeasonNotes(state),
   };
   state.lastSeasonSummary = summary;
+  const wasOpen = windowOpen(state);
   state.phase = 'seasonEnd';
 
   const headline = champions
@@ -636,6 +676,7 @@ export function endSeason(state: GameState): void {
 
   // The Continental Champions Cup follows the season, from the top tier's final table.
   startContinental(state, rng, outcomes[0].tables[0]);
+  windowAlerts(state, wasOpen);
 
   club.finances.history.push({
     season: state.season,

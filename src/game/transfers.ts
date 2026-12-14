@@ -1,5 +1,5 @@
 import { roundNice, SQUAD, TIER_QUALITY, wageFor } from './config';
-import { addMoney } from './finance';
+import { addMoney, formatMoney } from './finance';
 import { PRESEASON_WEEKS } from './league';
 import { leagueWeeks, NATIONS } from './nations';
 import { createPlayer, fullName, setExpectations } from './players';
@@ -13,6 +13,17 @@ import type { GameState, IncomingBid, Player, Position } from './types';
 export const SUMMER_WINDOW_WEEKS = 6;
 export const WINTER_WINDOW_WEEKS = 4;
 export const EMBARGO_AFTER_WEEKS = 8;
+/** Deadline day lasts twelve hours, each one a turn. */
+export const DEADLINE_HOURS = 12;
+/** By the last hour of deadline day, clubs knock this share off the price of their listed players. */
+export const DEADLINE_DISCOUNT = 0.12;
+
+/** How much a listed player's price has dropped by this hour of deadline day. */
+export function deadlineDiscount(state: GameState): number {
+  const d = state.deadline;
+  if (!d || !d.active || d.key !== state.season * 100 + state.week) return 0;
+  return (DEADLINE_DISCOUNT * Math.min(d.hour, DEADLINE_HOURS)) / DEADLINE_HOURS;
+}
 
 export function winterStart(state: GameState): number {
   return PRESEASON_WEEKS + Math.floor(leagueWeeks(state.nation) / 2);
@@ -77,7 +88,8 @@ export function askingPrice(state: GameState, p: Player): number {
   if (p.clubId === 0 && !p.abroadClub) return 0;
   // Listed players are surplus to requirements: their club takes less.
   if (p.listed) {
-    const listedAsk = roundNice(playerValue(p) * LISTED_PRICE);
+    // On deadline day, clubs drop the price hour by hour to get the deal done.
+    const listedAsk = roundNice(playerValue(p) * LISTED_PRICE * (1 - deadlineDiscount(state)));
     return p.releaseClause && p.releaseClause < listedAsk ? p.releaseClause : listedAsk;
   }
   let ask = playerValue(p) * 1.2;
@@ -426,6 +438,41 @@ export function generateBids(state: GameState, rng: Rng): void {
     news(state, `Bid for ${fullName(p)}`, `${bid.fromName} offer ${bid.fee.toLocaleString()}. Answer in the Transfers tab within 2 weeks.`, 'neutral');
     made++;
   }
+}
+
+/**
+ * One hour of transfer deadline day. Clubs that left it late come in for your
+ * players, and they pay more the closer it gets to the deadline. Returns what
+ * happened, for the deadline day feed.
+ */
+export function deadlineBids(state: GameState, rng: Rng, hour: number): string[] {
+  const lines: string[] = [];
+  state.incomingBids = state.incomingBids.filter((b) => state.players[b.playerId]?.clubId === state.playerClubId && !state.players[b.playerId].loan);
+  if (!windowOpen(state) || state.phase === 'seasonEnd') return lines;
+  const squad = Object.values(state.players).filter((p) => p.clubId === state.playerClubId && !p.academy && !p.loan);
+  const level = levelQuality(state);
+  // 0 in the first hour, 1 in the last: desperation grows.
+  const urgency = Math.min(1, Math.max(0, (hour - 1) / 11));
+  for (const p of rng.shuffle(squad.filter((x) => x.listed))) {
+    const open = state.incomingBids.filter((b) => b.playerId === p.id);
+    if (open.length >= MAX_BIDS_LISTED) continue;
+    if (!rng.chance(0.16 + urgency * 0.12 + Math.max(0, p.rating - level) * 0.01)) continue;
+    const bid = makeBid(state, rng, p, playerValue(p) * rng.range(0.6, 0.85) * (1 + urgency * 0.25), open.map((b) => b.fromClub));
+    bid.expiresWeek = state.week + 1;
+    lines.push(`${bid.fromName} bid ${formatMoney(state, bid.fee)} for ${fullName(p)}.`);
+  }
+  let made = 0;
+  for (const p of rng.shuffle(squad.filter((x) => !x.listed))) {
+    if (made >= 1) break;
+    if (state.incomingBids.some((b) => b.playerId === p.id)) continue;
+    const appeal = 0.008 + Math.max(0, p.rating - level) * 0.003 + urgency * 0.01;
+    if (!rng.chance(appeal)) continue;
+    const bid = makeBid(state, rng, p, playerValue(p) * rng.range(0.9, 1.3) * (1 + urgency * 0.2));
+    bid.expiresWeek = state.week + 1;
+    lines.push(`${bid.fromName} make a late move for ${fullName(p)}: ${formatMoney(state, bid.fee)}.`);
+    made++;
+  }
+  return lines;
 }
 
 function pickBuyer(state: GameState, rng: Rng, p: Player): { id: number; name: string } {
