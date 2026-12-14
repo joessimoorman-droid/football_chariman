@@ -645,6 +645,10 @@ export interface CupTie {
   twoLegs: boolean;
   /** One-off final at a neutral ground. */
   neutral?: boolean;
+  /** The player club was offered to give up home advantage for this tie (see cups.ts bigStadiumOffer). */
+  moveOffered?: boolean;
+  /** Club that gave up its home tie to play at the bigger ground and gets half the gate. */
+  gateShare?: number;
   winner?: number;
   /** Shoot-out score, winner first, when the tie finished level. */
   pens?: string;
