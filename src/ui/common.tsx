@@ -69,13 +69,24 @@ export function Card({ children, title, style, onClick, className }: { children:
   );
 }
 
+// Body scroll lock shared by every open sheet. A count (rather than each sheet
+// saving and restoring the previous overflow value) keeps the page scrollable
+// once the last sheet closes, even when sheets overlap and close out of order,
+// e.g. a player sheet and the negotiation sheet it opened unmounting together.
+let openSheets = 0;
+function lockBodyScroll() {
+  openSheets += 1;
+  document.body.style.overflow = 'hidden';
+}
+function unlockBodyScroll() {
+  openSheets = Math.max(0, openSheets - 1);
+  if (openSheets === 0) document.body.style.overflow = '';
+}
+
 export function Sheet({ children, onClose, title, className }: { children: ReactNode; onClose: () => void; title?: ReactNode; className?: string }) {
   useEffect(() => {
-    const prev = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-    return () => {
-      document.body.style.overflow = prev;
-    };
+    lockBodyScroll();
+    return unlockBodyScroll;
   }, []);
   return (
     <div className={`sheet-backdrop ${className ?? ''}`} onClick={onClose}>
