@@ -1,4 +1,4 @@
-import { playerChemistry } from './chemistry';
+import { ATMOSPHERE_LABEL, BONDS_LABEL, playerChemistry, type ChemistryContext } from './chemistry';
 import type { GameState, IncomingBid, Manager, Player, Position } from './types';
 
 /** Whole rating points gained or lost since the season started. */
@@ -22,11 +22,15 @@ const SHORT_REASON: Record<string, string> = {
   'Playing time compared with what they expect': 'Wants more playing time',
   'Wage compared with teammates of similar quality': 'Feels underpaid',
   'Shared language or nationality': 'Struggling to settle in',
+  [ATMOSPHERE_LABEL]: 'Bad atmosphere in the dressing room',
+  [BONDS_LABEL]: 'Feuding with a teammate',
 };
 
 /** The main thing bothering a player, if anything is. */
-export function moodReason(p: Player, squad: Player[], manager: Manager | undefined): string {
-  const worst = playerChemistry(p, squad, manager).factors.reduce((a, b) => (b.value < a.value ? b : a));
+export function moodReason(p: Player, squad: Player[], manager: Manager | undefined, ctx: ChemistryContext = {}): string {
+  if (p.transferRequest === 'refused') return 'Wants to leave, request refused';
+  if (p.transferRequest === 'listed') return 'Asked to leave, on the list';
+  const worst = playerChemistry(p, squad, manager, ctx).factors.reduce((a, b) => (b.value < a.value ? b : a));
   if (worst.value <= -2) return SHORT_REASON[worst.label] ?? worst.label;
   if (p.morale < 50) return 'Down after recent results';
   return 'No complaints';

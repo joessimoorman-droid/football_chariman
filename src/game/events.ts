@@ -10,6 +10,7 @@
 // ids and amounts it was built around, and the answer texts. Answering looks
 // the event up again by key.
 
+import { addBond, canAddFeud, DRESSING_ROOM, pickPair, requestCandidate } from './dressingRoom';
 import { roundNice, TIER_QUALITY, wageFor } from './config';
 import { addMoney, defaultTicketPrice, formatMoney, formatWage } from './finance';
 import { adjustRelation } from './managers';
@@ -28,6 +29,10 @@ export const EVENTS = {
   newsChance: 0.12,
   /** Weeks before the same event can happen again. */
   defaultCooldown: 40,
+  /** Weekly chance that a very unhappy player hands in a transfer request. */
+  requestChance: 0.3,
+  /** Weekly chance of a feud on top of the random events. */
+  feudChance: 0.04,
 };
 
 type Tone = NewsItem['tone'];
@@ -345,6 +350,124 @@ const DEFS: EventDef[] = [
   },
 
   // ----- players -----
+  {
+    // Also raised by the dressing room itself, see eventsWeek.
+    key: 'feud',
+    weight: 6,
+    cooldown: 12,
+    setup: (c) => {
+      if (!canAddFeud(c.s)) return null;
+      const pair = pickPair(c.s, c.rng, 'feud');
+      return pair ? { a: pair[0].id, b: pair[1].id } : null;
+    },
+    title: (c, d) => {
+      const a = c.s.players[d.a as number];
+      const b = c.s.players[d.b as number];
+      if (a.positions[0] === 'ST' && b.positions[0] === 'ST') return 'Your strikers refuse to pass to each other';
+      return `${a.lastName} and ${b.lastName} fall out`;
+    },
+    body: (c, d) => {
+      const a = c.s.players[d.a as number];
+      const b = c.s.players[d.b as number];
+      const why =
+        a.positions[0] === b.positions[0]
+          ? `Both want the ${a.positions[0]} shirt, and it boiled over in training.`
+          : a.personality === 'Ego' || b.personality === 'Ego'
+            ? 'It started over who takes the free kicks and ended with a shove in the car park.'
+            : 'A tackle in training led to words, and the words led to a scuffle.';
+      return `${fullName(a)} and ${fullName(b)} are not speaking. ${why} A feud splits the dressing room and hurts the chemistry of both.`;
+    },
+    choices: [
+      {
+        label: 'Bring in a mediator',
+        hint: (c) => `−${m(c, Math.round(c.unit * 0.5))}, settles it`,
+        cost: (c) => Math.round(c.unit * 0.5),
+        apply: (c, d) => {
+          const a = player(c, d, 'a');
+          const b = player(c, d, 'b');
+          if (a) morale(a, 4);
+          if (b) morale(b, 4);
+          return { text: 'A sports psychologist gets them in a room. They leave shaking hands.', tone: 'good' };
+        },
+      },
+      {
+        label: 'Sit them down yourself',
+        hint: () => 'Usually works',
+        apply: (c, d) => {
+          const a = player(c, d, 'a');
+          const b = player(c, d, 'b');
+          if (c.rng.chance(0.6) || !a || !b) return { text: 'Some straight talking from the chairman. They agree to put the team first.', tone: 'good' };
+          addBond(c.s, 'feud', a, b);
+          return { text: `The talk ends in shouting. ${a.lastName} and ${b.lastName} now have a proper feud. See Squad → Dressing room.`, tone: 'bad' };
+        },
+      },
+      {
+        label: 'Let them sort it out',
+        hint: () => 'A feud starts',
+        apply: (c, d) => {
+          const a = player(c, d, 'a');
+          const b = player(c, d, 'b');
+          if (a && b) addBond(c.s, 'feud', a, b);
+          return { text: 'You stay out of it. The two of them keep their distance, and the rest of the squad is picking sides.', tone: 'bad' };
+        },
+      },
+    ],
+  },
+  {
+    // Raised by the dressing room when a player is very unhappy, never at random.
+    key: 'transfer_request',
+    weight: 0,
+    cooldown: 6,
+    setup: (c) => {
+      const p = requestCandidate(c.s);
+      return p ? { playerId: p.id } : null;
+    },
+    title: (c, d) => `${fullName(c.s.players[d.playerId as number])} hands in a transfer request`,
+    body: (c, d) => {
+      const p = c.s.players[d.playerId as number];
+      return `${p.lastName} is fed up and wants to leave. Clubs will hear about it, so his value drops either way. Refuse, and he stays, but brings the dressing room down with him.`;
+    },
+    choices: [
+      {
+        label: 'Put him on the list',
+        hint: () => 'He calms down, value drops',
+        apply: (c, d) => {
+          const p = player(c, d);
+          if (!p) return { text: 'He has already gone.', tone: 'neutral' };
+          p.transferRequest = 'listed';
+          p.listed = true;
+          morale(p, 12);
+          return { text: `${p.lastName} is on the transfer list and relieved. Expect bids around ${Math.round(DRESSING_ROOM.requestValueFactor * 75)}% of what he used to be worth.`, tone: 'neutral' };
+        },
+      },
+      {
+        label: 'Promise him a bigger role',
+        hint: () => 'Might win him round',
+        apply: (c, d) => {
+          const p = player(c, d);
+          if (!p) return { text: 'He has already gone.', tone: 'neutral' };
+          if (c.rng.chance(0.5)) {
+            morale(p, 25);
+            return { text: `${p.lastName} tears up the request and promises to fight for his place.`, tone: 'good' };
+          }
+          p.transferRequest = 'refused';
+          return { text: `${p.lastName} doesn't buy it. He stays, unhappy, and makes sure everyone knows.`, tone: 'bad' };
+        },
+      },
+      {
+        label: 'Refuse',
+        hint: () => 'He stays, the dressing room suffers',
+        apply: (c, d) => {
+          const p = player(c, d);
+          if (!p) return { text: 'He has already gone.', tone: 'neutral' };
+          p.transferRequest = 'refused';
+          morale(p, -5);
+          board(c, 1);
+          return { text: `"He has a contract," you say. ${p.lastName} stays, sulking. His mood will spread unless it lifts.`, tone: 'bad' };
+        },
+      },
+    ],
+  },
   {
     key: 'nightclub',
     weight: 6,
@@ -944,6 +1067,7 @@ function available(c: Ctx, kind: 'choice' | 'news'): { def: EventDef; data: Data
   const out: { def: EventDef; data: Data }[] = [];
   for (const def of DEFS) {
     if (kind === 'choice' ? !def.choices : !def.news) continue;
+    if (def.weight <= 0) continue;
     const last = ev.lastSeen[def.key];
     if (last !== undefined && now - last < (def.cooldown ?? EVENTS.defaultCooldown)) continue;
     const data = def.setup ? def.setup(c) : {};
@@ -978,6 +1102,23 @@ export function eventsWeek(state: GameState, rng: Rng): void {
   if (state.phase !== 'season' || state.week < 1 || state.resignRequest || state.career) return;
   const c = ctxFor(state, rng);
   const now = eventWeek(state);
+
+  // The dressing room raises its own events: transfer requests from very
+  // unhappy players, and now and then a feud.
+  if (!ev.pending && now - ev.lastChoiceAt >= EVENTS.minChoiceGap) {
+    for (const [key, chance] of [['transfer_request', EVENTS.requestChance], ['feud', EVENTS.feudChance]] as const) {
+      if (!rng.chance(chance)) continue;
+      const def = BY_KEY.get(key)!;
+      const last = ev.lastSeen[key];
+      if (last !== undefined && now - last < (def.cooldown ?? EVENTS.defaultCooldown)) continue;
+      const data = def.setup!(c);
+      if (!data) continue;
+      ev.pending = makePending(c, def, data);
+      ev.lastSeen[key] = now;
+      ev.lastChoiceAt = now;
+      return;
+    }
+  }
 
   if (!ev.pending && now - ev.lastChoiceAt >= EVENTS.minChoiceGap && rng.chance(EVENTS.choiceChance)) {
     const options = available(c, 'choice');

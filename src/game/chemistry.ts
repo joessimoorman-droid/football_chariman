@@ -1,5 +1,6 @@
+import { atmosphereFor, bondsEffect, squadInfluences, type Influence } from './dressingRoom';
 import { FORMATIONS } from './positions';
-import type { Manager, Player } from './types';
+import type { Bond, Manager, Player } from './types';
 
 export interface ChemistryFactor {
   label: string;
@@ -13,25 +14,42 @@ export interface PlayerChemistry {
 
 const BASE = 62;
 
+/** Extra dressing-room context. Influences are worked out from the squad when missing; bonds only exist at the player club. */
+export interface ChemistryContext {
+  bonds?: Bond[];
+  influences?: Map<number, Influence>;
+}
+
+export const ATMOSPHERE_LABEL = 'Dressing room atmosphere';
+export const BONDS_LABEL = 'Friendships and feuds';
+
 /**
  * A player's fit with the squad and the manager. Each factor is shown to the
  * player as a plus or minus, so keep them few and readable.
  */
-export function playerChemistry(p: Player, squad: Player[], manager: Manager | undefined): PlayerChemistry {
+export function playerChemistry(p: Player, squad: Player[], manager: Manager | undefined, ctx: ChemistryContext = {}): PlayerChemistry {
   const others = squad.filter((o) => o.id !== p.id);
   const factors: ChemistryFactor[] = [];
+  const bonds = ctx.bonds ?? [];
 
-  // Personality fit with teammates.
+  // Personality fit with teammates. Leaders and hotheads around him count
+  // through the dressing room atmosphere below.
   const egos = others.filter((o) => o.personality === 'Ego').length;
-  const hotheads = others.filter((o) => o.personality === 'Hothead').length;
-  const leaders = others.filter((o) => o.personality === 'Leader' || o.traits.includes('Leader')).length;
-  let personality = Math.min(4, leaders * 1.2) - Math.max(0, hotheads - 2) * 1.2;
+  let personality = 0;
   if (p.personality === 'Team player') personality += 4;
   if (p.personality === 'Loyal') personality += 2;
   if (p.personality === 'Mercenary') personality -= 1;
   if (p.personality === 'Hothead') personality -= 3;
   if (p.personality === 'Ego') personality -= Math.min(10, egos * 2.5);
   factors.push({ label: 'Personality fit with teammates', value: round(personality) });
+
+  // The mood the rest of the dressing room gives off.
+  const influences = ctx.influences ?? squadInfluences(squad, bonds);
+  factors.push({ label: ATMOSPHERE_LABEL, value: round(atmosphereFor(p, squad, influences)) });
+
+  // Named friends and feuds at the club (only shown when he has any).
+  const bond = bondsEffect(p, squad, bonds);
+  if (bond !== 0) factors.push({ label: BONDS_LABEL, value: round(bond) });
 
   // Relationship with the manager.
   let relation = 0;
@@ -98,8 +116,9 @@ function round(n: number): number {
   return Math.round(n * 10) / 10;
 }
 
-export function teamChemistry(players: Player[], squad: Player[], manager: Manager | undefined): number {
+export function teamChemistry(players: Player[], squad: Player[], manager: Manager | undefined, bonds: Bond[] = []): number {
   if (players.length === 0) return BASE;
-  const total = players.reduce((s, p) => s + playerChemistry(p, squad, manager).value, 0);
+  const ctx = { bonds, influences: squadInfluences(squad, bonds) };
+  const total = players.reduce((s, p) => s + playerChemistry(p, squad, manager, ctx).value, 0);
   return total / players.length;
 }
