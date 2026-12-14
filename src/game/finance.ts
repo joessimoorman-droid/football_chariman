@@ -58,9 +58,24 @@ export function formatMoney(state: GameState, n: number): string {
   const sign = n < 0 ? '-' : '';
   const a = Math.abs(n);
   let s: string;
-  if (a >= 1_000_000) s = (a / 1_000_000).toFixed(a >= 10_000_000 ? 1 : 2).replace(/\.?0+$/, '') + 'm';
+  if (state.settings.moneyStyle === 'full') s = Math.round(a).toLocaleString('en-GB');
+  else if (a >= 1_000_000) s = (a / 1_000_000).toFixed(a >= 10_000_000 ? 1 : 2).replace(/\.?0+$/, '') + 'm';
   else if (a >= 10_000) s = Math.round(a / 1000) + 'k';
   else if (a >= 1000) s = (a / 1000).toFixed(1).replace(/\.0$/, '') + 'k';
   else s = String(Math.round(a));
   return `${sign}${state.settings.currency}${s}`;
+}
+
+/** How many weeks of wages one displayed wage covers. */
+export function wageMultiplier(state: GameState): number {
+  return state.settings.wagePeriod === 'week' ? 1 : state.settings.wagePeriod === 'month' ? 52 / 12 : 52;
+}
+
+export function wageSuffix(state: GameState): string {
+  return state.settings.wagePeriod === 'week' ? '/wk' : state.settings.wagePeriod === 'month' ? '/mo' : '/yr';
+}
+
+/** A weekly wage shown in the period picked in settings, e.g. €52k/yr. */
+export function formatWage(state: GameState, weekly: number): string {
+  return formatMoney(state, weekly * wageMultiplier(state)) + wageSuffix(state);
 }

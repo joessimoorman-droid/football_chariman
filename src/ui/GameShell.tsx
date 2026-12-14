@@ -4,7 +4,8 @@ import type { GameState } from '../game/types';
 import { progress, when } from '../cloud/format';
 import type { CloudMeta, CloudStatus } from '../cloud/types';
 import { furtherAlong } from '../cloud/sync';
-import { Badge, Card, textOn } from './common';
+import { Badge, Card, Sheet, textOn } from './common';
+import { SettingsPanel, Tip } from './Settings';
 import { downloadBackup } from './backup';
 import { ClubScreen } from './screens/ClubScreen';
 import { FinancesScreen } from './screens/FinancesScreen';
@@ -13,6 +14,7 @@ import { LeagueScreen } from './screens/LeagueScreen';
 import { SquadScreen } from './screens/SquadScreen';
 import { TransfersScreen } from './screens/TransfersScreen';
 import { VictoryScreen } from './Victory';
+import { CareerReport } from './CareerReport';
 import { closeVictory } from '../game/cups';
 import { AlertsPopup, DecisionPopup } from './sim/Popups';
 import { DeadlineBar } from './sim/Deadline';
@@ -52,6 +54,7 @@ export function GameShell({
   onUseCloud: () => void;
 }) {
   const [showCloud, setShowCloud] = useState(false);
+  const [showSettings, setShowSettings] = useState(false);
   const [tab, setTab] = useState<Tab>('home');
   const [busy, setBusy] = useState(false);
   const deadline = deadlineDayActive(g);
@@ -89,6 +92,9 @@ export function GameShell({
             ☁<span className="cloud-mark">{cloudStatus.state === 'synced' ? '✓' : cloudStatus.state === 'uploading' ? '↑' : cloudStatus.state === 'idle' ? '' : '!'}</span>
           </button>
         )}
+        <button className="icon-btn" onClick={() => setShowSettings(true)} aria-label="Settings" title="Settings">
+          ⚙
+        </button>
         <button className="icon-btn" onClick={onExit} aria-label="Save and exit to menu" title="Menu">
           ☰
         </button>
@@ -133,6 +139,7 @@ export function GameShell({
             }}
           />
         )}
+        {playing && <Tip key={tab} g={g} id={tab} update={update} />}
         {playing && tab === 'home' && <HomeScreen g={g} update={update} goTo={setTab} onBusy={setBusy} />}
         {playing && tab === 'squad' && <SquadScreen g={g} update={update} />}
         {playing && tab === 'transfers' && <TransfersScreen g={g} update={update} />}
@@ -141,6 +148,11 @@ export function GameShell({
         {playing && tab === 'finances' && <FinancesScreen g={g} update={update} />}
       </main>
 
+      {showSettings && (
+        <Sheet title="Settings" onClose={() => setShowSettings(false)}>
+          <SettingsPanel g={g} update={update} />
+        </Sheet>
+      )}
       {playing && !busy && <DecisionPopup g={g} update={update} />}
       {playing && !busy && <AlertsPopup g={g} update={update} goTo={setTab} />}
 
@@ -174,28 +186,9 @@ function CareerOver({ g, onExit }: { g: GameState; onExit: () => void }) {
           {g.chairmanName} stepped down after {c.seasons} season{c.seasons === 1 ? '' : 's'} ({c.startSeason}–{c.endSeason}).
         </p>
       </Card>
-      <Card title="Career">
-        <div className="kv">
-          <span>Promotions</span>
-          <b>{c.promotions}</b>
-        </div>
-        <div className="kv">
-          <span>Relegations</span>
-          <b>{c.relegations}</b>
-        </div>
-        <div className="kv">
-          <span>Highest level</span>
-          <b>Tier {c.bestTier}</b>
-        </div>
-        <div className="kv">
-          <span>Titles</span>
-          <b>{c.titles.length ? c.titles.join(', ') : 'None'}</b>
-        </div>
-        <div className="kv">
-          <span>Biggest signings</span>
-          <b>{c.bestSignings.length ? c.bestSignings.join(', ') : 'None'}</b>
-        </div>
-      </Card>
+      <div className="desk-grid">
+        <CareerReport g={g} />
+      </div>
       <button className="btn primary big" onClick={onExit}>
         Back to the menu
       </button>
