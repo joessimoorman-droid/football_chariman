@@ -31,7 +31,7 @@ function playMany(state: GameState, count: number): MatchResult[] {
 
 describe('cards', () => {
   const state = newGame();
-  const results = playMany(state, 3000);
+  const results = playMany(state, 9000);
 
   it('shows red cards at a realistic rate', () => {
     const reds = results.flatMap((r) => r.events).filter((e) => e.type === 'red').length;
