@@ -1,4 +1,4 @@
-import { CUPS, FINANCE, SQUAD, TIER_QUALITY } from './config';
+import { CUPS, FINANCE, TIER_QUALITY } from './config';
 import { addMoney, defaultTicketPrice, expectedAttendance, formatMoney } from './finance';
 import { computeTable, PRESEASON_WEEKS } from './league';
 import { applyMatchToPlayers, prepareSide, simulateMatch, type Side } from './match';
@@ -15,8 +15,8 @@ import type {
   Club, ContinentalCup, Cup, CupRound, CupTie, Fixture, GameState, MatchResult, NationId, Player, TableRow,
 } from './types';
 import { BADGE_ICONS, BADGE_SHAPES, createManager, emptyFinances, KIT_COLOURS } from './worldgen';
-import { addNews, reportPlayerMatch, sideFor, squadIndex, updateClubAfterMatch, windowAlerts, type WeekReport } from './engine';
-import { windowOpen } from './transfers';
+import { addNews, playOffseasonMatch, reportPlayerMatch, sideFor, squadIndex, updateClubAfterMatch, type WeekReport } from './engine';
+import { continentalStepWeek, offWeek, stillInContinental } from './offseason';
 
 // Two cups, following the game design doc.
 //
@@ -244,7 +244,7 @@ function afterDomesticRound(state: GameState, rng: Rng, cup: Cup): void {
 // ---------- the player's cup matches ----------
 
 export interface CupMatch {
-  competition: 'cup' | 'continental';
+  competition: 'cup' | 'continental' | 'playoff';
   /** e.g. "Association Challenge Cup, Third round" */
   label: string;
   /** Short name for lists: "Cup" or "CCC". */
@@ -304,7 +304,7 @@ export function continentalMatchesFor(state: GameState, clubId = state.playerClu
   return out.sort((a, b) => a.week - b.week);
 }
 
-function tieMatches(state: GameState, t: CupTie, r: CupRound, competition: CupMatch['competition'], name: string, short: string): CupMatch[] {
+export function tieMatches(state: GameState, t: CupTie, r: CupRound, competition: CupMatch['competition'], name: string, short: string): CupMatch[] {
   return r.weeks.map((week, leg) => {
     const played = t.legs.length > leg;
     const [h, a] = leg === 0 ? [t.home, t.away] : [t.away, t.home];
@@ -350,13 +350,14 @@ export function nextCupMatch(state: GameState): CupMatch | undefined {
 /** The Continental Champions Cup after the season just ended, while the player's club is still in it. */
 export function continentalRunning(state: GameState): boolean {
   const cc = state.continental;
-  return !!cc && state.phase === 'seasonEnd' && cc.season === state.season && cc.step < CONTINENTAL_STEPS && !!cc.nationOf[state.playerClubId];
+  return !!cc && state.phase === 'seasonEnd' && cc.season === state.season && stillInContinental(cc, state.playerClubId);
 }
 
-/** The player's next continental match, played at the next Continue. */
+/** The player's continental match in this off-season week, played at the next Continue. */
 export function continentalMatchNow(state: GameState): CupMatch | undefined {
   if (!continentalRunning(state)) return undefined;
-  return continentalMatchesFor(state).find((m) => m.week === state.continental!.step && !m.played);
+  const week = offWeek(state);
+  return continentalMatchesFor(state).find((m) => !m.played && m.week >= state.continental!.step && continentalStepWeek(m.week) === week);
 }
 
 /** One line on where the player's club stands in a cup. */
@@ -510,7 +511,7 @@ function shortList(state: GameState, results: MatchResult[], mine: MatchResult |
     .map((r) => (r === mine ? r : { ...r, events: r.events.filter((e) => e.type === 'goal'), minutes: undefined }));
 }
 
-function playRound(
+export function playRound(
   state: GameState, rng: Rng, idx: Map<number, Player[]>, round: CupRound, name: string, tag: string, now: number, played: Set<number>,
 ): { results: MatchResult[]; playerMatch: MatchResult | null; finished: boolean } {
   const results: MatchResult[] = [];
@@ -607,7 +608,7 @@ function reportCupMatch(state: GameState, r: MatchResult, label: string, neutral
   }
 }
 
-function tieLine(state: GameState, t: CupTie): string {
+export function tieLine(state: GameState, t: CupTie): string {
   const h = anyClub(state, t.home).shortName;
   const a = anyClub(state, t.away).shortName;
   const [hg, ag] = aggregate(t);
@@ -625,8 +626,8 @@ function strengthOf(state: GameState, id: number, idx: Map<number, Player[]>): n
 
 /**
  * Set up the Continental Champions Cup from the top tier's final table. Called
- * at the end of the league season. Matchdays without the player's club are
- * played straight away, so a club that is not in it sees the whole cup at once.
+ * at the end of the league season; its matchdays are played as the off-season
+ * weeks pass (see offseason.ts).
  */
 export function startContinental(state: GameState, rng: Rng, table: TableRow[]): void {
   const cc: ContinentalCup = {
@@ -683,7 +684,6 @@ export function startContinental(state: GameState, rng: Rng, table: TableRow[]):
       );
     }
   }
-  advanceContinental(state, rng);
 }
 
 function ordinalWord(n: number): string {
@@ -769,26 +769,32 @@ function stillIn(cc: ContinentalCup): Set<number> {
   return out;
 }
 
-/** Between matchdays everyone recovers, as in a normal week. */
-function restBetweenMatchdays(state: GameState, cc: ContinentalCup, idx: Map<number, Player[]>): void {
+/**
+ * Between matchdays the foreign squads recover as in a normal week (the home
+ * nation's players recover in the off-season weekly tick). When two matchdays
+ * fall in one week, everyone only gets the few days in between.
+ */
+function restBetweenMatchdays(state: GameState, cc: ContinentalCup, idx: Map<number, Player[]>, sameWeek: boolean): void {
   for (const p of Object.values(cc.foreignPlayers)) {
+    if (sameWeek) {
+      p.fitness = Math.min(100, p.fitness + CUPS.midweekRecovery);
+      continue;
+    }
     p.fitness = Math.min(100, p.fitness + 40);
     if (p.injuryWeeks > 0) p.injuryWeeks--;
     p.morale += (62 - p.morale) * 0.3;
   }
+  if (!sameWeek) return;
   for (const id of Object.keys(cc.nationOf).map(Number)) {
     if (!state.clubs[id]) continue;
-    for (const p of idx.get(id) ?? []) {
-      p.fitness = Math.min(100, p.fitness + SQUAD.fitnessRecovery);
-      if (p.injuryWeeks > 0) p.injuryWeeks--;
-    }
+    for (const p of idx.get(id) ?? []) p.fitness = Math.min(100, p.fitness + CUPS.midweekRecovery);
   }
 }
 
 /** Play one continental matchday. */
 function playStep(state: GameState, rng: Rng, cc: ContinentalCup): CupWeek {
   const idx = squadIndex(state);
-  if (cc.step > 0) restBetweenMatchdays(state, cc, idx);
+  if (cc.step > 0) restBetweenMatchdays(state, cc, idx, continentalStepWeek(cc.step - 1) === continentalStepWeek(cc.step));
   const step = cc.step;
   const results: MatchResult[] = [];
   let playerMatch: MatchResult | null = null;
@@ -825,22 +831,29 @@ function playStep(state: GameState, rng: Rng, cc: ContinentalCup): CupWeek {
   return { playerMatch, results: shortList(state, results, playerMatch) };
 }
 
-/** Plays matchdays until the player's club has a match to play, or the cup is over. */
-function advanceContinental(state: GameState, rng: Rng): void {
+/** Plays matchdays up to and including the given one. */
+export function playContinentalUpTo(state: GameState, rng: Rng, step: number): CupWeek {
+  const out: CupWeek = { playerMatch: null, results: [] };
   const cc = state.continental;
-  while (cc && cc.step < CONTINENTAL_STEPS && !continentalMatchesFor(state).some((m) => m.week === cc.step && !m.played)) playStep(state, rng, cc);
+  if (!cc || cc.season !== state.season) return out;
+  while (cc.step < CONTINENTAL_STEPS && cc.step <= step) {
+    const res = playStep(state, rng, cc);
+    if (res.playerMatch) out.playerMatch = res.playerMatch;
+    out.results.push(...res.results);
+  }
+  return out;
 }
 
-/** Continue after the season: play the player's next continental match, then any matchdays without one. */
+/** Plays every matchday that falls in the given off-season week (and any earlier one still unplayed). */
+export function playContinentalWeek(state: GameState, rng: Rng, week: number): CupWeek {
+  let last = -1;
+  for (let s = 0; s < CONTINENTAL_STEPS; s++) if (continentalStepWeek(s) <= week) last = s;
+  return playContinentalUpTo(state, rng, last);
+}
+
+/** Continue after the season: play the player's continental match this week (the off-season week moves on once there is none left). */
 export function playContinentalStep(state: GameState): WeekReport {
-  const rng = new Rng(state.rngState);
-  const cc = state.continental!;
-  const wasOpen = windowOpen(state);
-  const res = playStep(state, rng, cc);
-  advanceContinental(state, rng);
-  state.rngState = rng.state;
-  windowAlerts(state, wasOpen);
-  return { playerMatch: res.playerMatch, groupResults: res.results };
+  return playOffseasonMatch(state);
 }
 
 /** Finish any continental matches still to play, without the player's input. */
