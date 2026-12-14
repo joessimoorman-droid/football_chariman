@@ -156,7 +156,25 @@ export interface ClubFinances {
   /** Totals for the current season, by category. */
   season: Record<string, number>;
   lastWeek: Record<string, number>;
-  history: { season: number; income: number; spend: number; balance: number }[];
+  history: FinanceSeason[];
+  /** Finished weeks of this season and the one before, by category. Saves from before this was added start empty. */
+  weeks?: FinanceWeek[];
+}
+
+export interface FinanceSeason {
+  season: number;
+  income: number;
+  spend: number;
+  balance: number;
+  /** Totals by category, including the summer break after the season. Missing for seasons played before this was recorded. */
+  byKey?: Record<string, number>;
+}
+
+export interface FinanceWeek {
+  season: number;
+  /** 1-based week of the season that this money came in or went out. */
+  week: number;
+  data: Record<string, number>;
 }
 
 export interface Club {

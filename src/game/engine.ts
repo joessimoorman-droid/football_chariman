@@ -1,6 +1,6 @@
 import { FINANCE, SQUAD, TIER_QUALITY, TIER_SPREAD, wageFor } from './config';
 import {
-  addMoney, defaultTicketPrice, formatMoney, expectedAttendance, prizeMoney, seasonTicketHolders, seasonTicketPrice, tvPerWeek,
+  addMoney, closeSeason, closeWeek, defaultTicketPrice, foldSummerIntoLastSeason, formatMoney, expectedAttendance, prizeMoney, seasonTicketHolders, seasonTicketPrice, tvPerWeek,
   formatWage,
 } from './finance';
 import { computeTable, makeFixtures, PRESEASON_WEEKS, tierRule } from './league';
@@ -144,6 +144,7 @@ function setObjective(state: GameState, idx: Map<number, Player[]>): void {
 
 export function startSeason(state: GameState): void {
   const rng = new Rng(state.rngState);
+  const weekBefore = state.week;
   if (state.freeManagers.length === 0) {
     topUpFreeManagers(state, rng);
     refreshSponsorOffers(state, rng);
@@ -164,6 +165,9 @@ export function startSeason(state: GameState): void {
   // Season tickets are paid up front.
   const club = playerClub(state);
   const g = playerGroup(state);
+  // The last week of the old season, plus the summer break, is filed with the old season.
+  closeWeek(club, state.season - 1, weekBefore);
+  foldSummerIntoLastSeason(club, state.season - 1);
   club.finances.season = {};
   club.finances.lastWeek = {};
   const holders = seasonTicketHolders(club);
@@ -195,7 +199,7 @@ export function playWeek(state: GameState): WeekReport {
   const idx = squadIndex(state);
   const club = playerClub(state);
   const pGroup = playerGroup(state);
-  if (state.midweekPlayed !== state.season * 100 + state.week) club.finances.lastWeek = {};
+  if (state.midweekPlayed !== state.season * 100 + state.week) closeWeek(club, state.season, state.week);
   const wasOpen = windowOpen(state);
   const bidsBefore = new Set(state.incomingBids.map((b) => b.id));
   const managerBefore = club.managerId;
@@ -345,7 +349,7 @@ export function windowAlerts(state: GameState, wasOpen: boolean): void {
 export function playMidweek(state: GameState): WeekReport {
   const rng = new Rng(state.rngState);
   const idx = squadIndex(state);
-  playerClub(state).finances.lastWeek = {};
+  closeWeek(playerClub(state), state.season, state.week);
   const cup = playCupTies(state, rng, idx);
   state.midweekPlayed = state.season * 100 + state.week;
   state.rngState = rng.state;
@@ -359,20 +363,27 @@ export function updateClubAfterMatch(club: Club, scored: number, conceded: numbe
   club.fanbase = Math.round(club.fanbase * (win ? 1.0025 : loss ? 0.9985 : 1));
 }
 
-function weeklyFinances(state: GameState, club: Club, tier: number): void {
+/**
+ * The player club's regular weekly money, by category (costs negative). The
+ * weekly finances pay exactly this; the finances page uses it for the budget.
+ */
+export function regularWeeklyMoney(state: GameState, club: Club = playerClub(state), tier: number = playerGroup(state).tier): Record<string, number> {
   const squad = squadOf(state, club.id);
-  addMoney(club, 'Player wages', -squad.reduce((s, p) => s + p.wage, 0) - loanWageBill(state));
-  addMoney(club, 'Manager wage', -state.managers[club.managerId].wage);
-  addMoney(club, 'Club running costs', -Math.round(FINANCE.staffPerWeek[tier] * NATIONS[state.nation].money * 0.6));
-  const staffWages = state.staff.reduce((sum, x) => sum + x.wage, 0);
-  if (staffWages) addMoney(club, 'Staff wages', -staffWages);
-  const scouting = state.scouting.assignments.reduce((sum, a) => sum + regionCost(state, a.region), 0);
-  if (scouting) addMoney(club, 'Scouting', -scouting);
-  addMoney(club, 'Stadium upkeep', -stadiumUpkeepFor(state.stadium));
-  addMoney(club, 'TV money', tvPerWeek(tier, state.nation));
-  const sponsors = sponsorIncome(state);
-  if (sponsors) addMoney(club, 'Sponsors', sponsors);
-  addMoney(club, 'Merchandise', Math.round(club.fanbase * FINANCE.merchPerFanPerWeek * (0.5 + club.fanMood / 100) * shopMultiplier(state.stadium) * effectMultiplier(state, 'merch')));
+  return {
+    'Player wages': -squad.reduce((s, p) => s + p.wage, 0) - loanWageBill(state),
+    'Manager wage': -state.managers[club.managerId].wage,
+    'Club running costs': -Math.round(FINANCE.staffPerWeek[tier] * NATIONS[state.nation].money * 0.6),
+    'Staff wages': -state.staff.reduce((sum, x) => sum + x.wage, 0),
+    Scouting: -state.scouting.assignments.reduce((sum, a) => sum + regionCost(state, a.region), 0),
+    'Stadium upkeep': -stadiumUpkeepFor(state.stadium),
+    'TV money': tvPerWeek(tier, state.nation),
+    Sponsors: sponsorIncome(state),
+    Merchandise: Math.round(club.fanbase * FINANCE.merchPerFanPerWeek * (0.5 + club.fanMood / 100) * shopMultiplier(state.stadium) * effectMultiplier(state, 'merch')),
+  };
+}
+
+function weeklyFinances(state: GameState, club: Club, tier: number): void {
+  for (const [key, amount] of Object.entries(regularWeeklyMoney(state, club, tier))) if (amount) addMoney(club, key, amount);
   if (club.finances.balance < 0) {
     addMoney(club, 'Interest', -Math.round(-club.finances.balance * FINANCE.overdraftWeeklyRate));
     if (state.week % 4 === 0) {
@@ -683,12 +694,7 @@ export function endSeason(state: GameState): void {
   startContinental(state, rng, outcomes[0].tables[0]);
   windowAlerts(state, wasOpen);
 
-  club.finances.history.push({
-    season: state.season,
-    income: Object.values(club.finances.season).filter((v) => v > 0).reduce((a, b) => a + b, 0),
-    spend: Object.values(club.finances.season).filter((v) => v < 0).reduce((a, b) => a + b, 0),
-    balance: club.finances.balance,
-  });
+  closeSeason(club, state.season);
   state.rngState = rng.state;
 }
 

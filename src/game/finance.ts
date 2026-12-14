@@ -54,6 +54,59 @@ export function addMoney(club: Club, key: string, amount: number): void {
   club.finances.lastWeek[key] = (club.finances.lastWeek[key] ?? 0) + amount;
 }
 
+/** Seasons of week-by-week records kept: this one and the last. */
+const WEEK_SEASONS_KEPT = 2;
+
+/**
+ * File last week's money as a finished week and start a fresh one. Everything
+ * that happened since the previous week was played (signings between weeks,
+ * midweek cup ties) belongs to the week being filed. `week` is the number of
+ * weeks played so far, so the week just finished.
+ */
+export function closeWeek(club: Club, season: number, week: number): void {
+  // Before the first week nothing is filed: season tickets roll into week 1.
+  if (week <= 0) return;
+  const f = club.finances;
+  const data = Object.fromEntries(Object.entries(f.lastWeek).filter(([, v]) => v !== 0));
+  if (Object.keys(data).length > 0) {
+    const weeks = (f.weeks ??= []);
+    const same = weeks.find((w) => w.season === season && w.week === week);
+    if (same) for (const [k, v] of Object.entries(data)) same.data[k] = (same.data[k] ?? 0) + v;
+    else weeks.push({ season, week, data });
+    f.weeks = weeks.filter((w) => w.season > season - WEEK_SEASONS_KEPT);
+  }
+  f.lastWeek = {};
+}
+
+export function incomeOf(data: Record<string, number>): number {
+  return Object.values(data).filter((v) => v > 0).reduce((a, b) => a + b, 0);
+}
+
+export function spendOf(data: Record<string, number>): number {
+  return Object.values(data).filter((v) => v < 0).reduce((a, b) => a + b, 0);
+}
+
+/** Record a finished season's money, by category. */
+export function closeSeason(club: Club, season: number): void {
+  const f = club.finances;
+  f.history.push({ season, income: incomeOf(f.season), spend: spendOf(f.season), balance: f.balance, byKey: { ...f.season } });
+}
+
+/**
+ * Money that moved between the end of a season and the start of the next
+ * (summer signings, the Continental Cup) is added to the finished season, so a
+ * past season's totals show everything that happened under it.
+ */
+export function foldSummerIntoLastSeason(club: Club, season: number): void {
+  const f = club.finances;
+  const h = f.history[f.history.length - 1];
+  if (!h || h.season !== season || !h.byKey) return;
+  h.byKey = Object.fromEntries(Object.entries(f.season).filter(([, v]) => v !== 0));
+  h.income = incomeOf(h.byKey);
+  h.spend = spendOf(h.byKey);
+  h.balance = f.balance;
+}
+
 export function formatMoney(state: GameState, n: number): string {
   const sign = n < 0 ? '-' : '';
   const a = Math.abs(n);
