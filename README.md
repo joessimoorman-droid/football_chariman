@@ -55,7 +55,7 @@ npm run build    # production build in dist/
 
 ## Tuning
 
-All balance numbers live in [`src/game/config.ts`](src/game/config.ts). Match strength uses the design doc's weighting: team rating 50%, chemistry 20%, manager 15%, morale and home advantage 15%, plus luck.
+All balance numbers live in [`src/game/config.ts`](src/game/config.ts). Match strength weighs team rating 55%, chemistry 20%, manager 10%, and morale and home advantage 15%, plus luck. (The design doc had rating 50% and manager 15%; the manager weight was lowered so a much better squad is a clear favourite even under a weak manager.)
 
 ## Names
 
