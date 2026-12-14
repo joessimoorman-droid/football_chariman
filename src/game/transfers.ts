@@ -1,3 +1,4 @@
+import { DRESSING_ROOM } from './dressingRoom';
 import { roundNice, SQUAD, TIER_QUALITY, wageFor } from './config';
 import { addMoney, formatMoney } from './finance';
 import { PRESEASON_WEEKS } from './league';
@@ -78,7 +79,9 @@ export function playerValue(p: Player): number {
   const age = p.age <= 21 ? 1.5 : p.age <= 24 ? 1.3 : p.age <= 28 ? 1 : p.age <= 30 ? 0.75 : p.age <= 32 ? 0.5 : 0.3;
   const growth = p.age <= 24 ? 1 + Math.max(0, p.potential - p.rating) / 40 : 1;
   const contract = p.contractYears <= 1 ? 0.6 : p.contractYears === 2 ? 0.85 : 1;
-  return roundNice(wageFor(p.rating) * 52 * 1.6 * age * growth * contract);
+  // Clubs know a player who has asked to leave can be had for less.
+  const request = p.transferRequest ? DRESSING_ROOM.requestValueFactor : 1;
+  return roundNice(wageFor(p.rating) * 52 * 1.6 * age * growth * contract * request);
 }
 
 /** What the selling club wants. Free agents cost nothing; a release clause caps the price. */

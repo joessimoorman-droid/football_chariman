@@ -71,6 +71,8 @@ export interface Player {
   seasonStartRating?: number;
   /** Out on loan from the player club to another club. The player still belongs to his own club (clubId). */
   loan?: PlayerLoan;
+  /** Handed in a transfer request at the player club: listed when the chairman agreed, refused otherwise. */
+  transferRequest?: 'listed' | 'refused';
 }
 
 /** One club spell in a season. Short keys keep saves small: there is a row for every player every season. */
@@ -466,6 +468,22 @@ export interface ClubEvents {
   effects: ClubEffect[];
 }
 
+/** A named friendship or feud between two players at the player club. */
+export interface Bond {
+  id: number;
+  kind: 'friendship' | 'feud';
+  a: number;
+  b: number;
+  /** Why it started, shown in the dressing room, e.g. "Both from Spain". */
+  reason: string;
+  season: number;
+  week: number;
+}
+
+export interface DressingRoom {
+  bonds: Bond[];
+}
+
 export interface GameState {
   version: number;
   slot: number;
@@ -538,6 +556,8 @@ export interface GameState {
   namesVersion?: number;
   /** Transfer deadline day for the window that is about to close. Missing in older saves. */
   deadline?: DeadlineDay | null;
+  /** Friendships and feuds at the player club. Missing in saves from before the dressing room. */
+  dressingRoom?: DressingRoom;
   /** Records kept for the career summary (see career.ts). Missing in older saves; built on first use. */
   record?: CareerRecord;
 }

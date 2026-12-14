@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from 'react';
 import { playerChemistry, teamChemistry } from '../../game/chemistry';
+import { bondsFor, bondsOf, roomMood, squadInfluences, type Influence, type InfluenceTone } from '../../game/dressingRoom';
 import { formatWage, playerClub, sideFor, squadOf } from '../../game/engine';
 import { effectiveRating, isAvailable } from '../../game/lineup';
 import { initials, shortPlayerName } from '../../game/players';
@@ -27,7 +28,7 @@ const VIEWS: { id: View; label: string }[] = [
   { id: 'lineup', label: 'Line-up' },
   { id: 'progress', label: 'Progress' },
   { id: 'money', label: 'Money' },
-  { id: 'mood', label: 'Mood' },
+  { id: 'mood', label: 'Dressing room' },
 ];
 
 export function SquadScreen({ g, update }: ScreenProps) {
@@ -38,7 +39,7 @@ export function SquadScreen({ g, update }: ScreenProps) {
   const [view, setView] = useState<'first' | 'academy' | 'loans'>('first');
   const [loaning, setLoaning] = useState<Player | null>(null);
   const [sub, setSub] = useState<View>('lineup');
-  const chem = Math.round(teamChemistry(squad, squad, manager));
+  const chem = Math.round(teamChemistry(squad, squad, manager, bondsOf(g)));
   const wageBill = squad.reduce((s, p) => s + p.wage, 0);
   const row = (p: Player, right?: ReactNode, extra?: ReactNode) => (
     <PlayerRow key={p.id} g={g} p={p} onClick={() => setSelected(p)} right={right} extra={extra} />
@@ -217,6 +218,11 @@ function squadTags(g: GameState) {
             L
           </span>
         )}
+        {p.transferRequest === 'refused' && (
+          <span className="tag bad" title="Handed in a transfer request, refused">
+            Wants out
+          </span>
+        )}
         {bid && (
           <span className="tag good" title={`Bid ${formatMoney(g, bid.fee)} from ${bid.fromName}`}>
             Bid
@@ -371,10 +377,20 @@ function MoneyView({ g, squad, onPick }: { g: GameState; squad: Player[]; onPick
   );
 }
 
+const TONE_ORDER: InfluenceTone[] = ['positive', 'negative', 'neutral'];
+const TONE_TITLE: Record<InfluenceTone, string> = { positive: 'Positive influences', neutral: 'Neutral', negative: 'Negative influences' };
+
 function MoodView({ g, squad, onPick }: { g: GameState; squad: Player[]; onPick: (p: Player) => void }) {
   const manager = g.managers[playerClub(g).managerId];
+  const bonds = bondsOf(g);
+  const influences = squadInfluences(squad, bonds);
+  const ctx = { bonds, influences };
+  const room = roomMood(squad, influences);
   const unhappy = squad.filter((p) => p.morale < 50).length;
   const happy = squad.filter((p) => p.morale >= 70).length;
+  const [showNeutral, setShowNeutral] = useState(false);
+  const byTone = (t: InfluenceTone) =>
+    squad.filter((p) => influences.get(p.id)?.tone === t).sort((a, b) => Math.abs(influences.get(b.id)!.weight) - Math.abs(influences.get(a.id)!.weight) || b.rating - a.rating);
   const columns: Column[] = [
     nameCol(squadTags(g)),
     posCol,
@@ -388,11 +404,17 @@ function MoodView({ g, squad, onPick }: { g: GameState; squad: Player[]; onPick:
       },
     },
     { id: 'morale', label: 'Morale', sort: (p) => p.morale, render: (p) => <Meter value={p.morale} /> },
-    { id: 'why', label: 'Why', className: 'wrap-col', align: 'left', render: (p) => <span className="muted">{moodReason(p, squad, manager)}</span> },
+    { id: 'why', label: 'Why', className: 'wrap-col', align: 'left', render: (p) => <span className="muted">{moodReason(p, squad, manager, ctx)}</span> },
   ];
+  const here = new Set(squad.map((p) => p.id));
+  const shownBonds = bonds.filter((b) => here.has(b.a) && here.has(b.b)).sort((a, b) => (a.kind === b.kind ? 0 : a.kind === 'feud' ? -1 : 1));
   return (
     <>
-      <div className="grid-2">
+      <div className="grid-3">
+        <Card>
+          <div className={`big-number small-num ${room.tone === 'positive' ? 'good-text' : room.tone === 'negative' ? 'bad-text' : ''}`}>{room.label}</div>
+          <div className="muted small">atmosphere</div>
+        </Card>
         <Card>
           <div className="big-number good-text">{happy}</div>
           <div className="muted small">happy</div>
@@ -402,6 +424,59 @@ function MoodView({ g, squad, onPick }: { g: GameState; squad: Player[]; onPick:
           <div className="muted small">unhappy</div>
         </Card>
       </div>
+      <div className="room-layout">
+        <Card title="Influences" className="room-influences">
+          <p className="muted small">Who lifts the dressing room and who drags it down. Everyone feels it in their chemistry. Leaders and team players help; unhappy egos, hotheads and players who want out hurt.</p>
+          {TONE_ORDER.map((t) => {
+            const list = byTone(t);
+            if (t === 'neutral') {
+              return (
+                <div key={t}>
+                  <button className="link-btn" onClick={() => setShowNeutral(!showNeutral)}>
+                    {showNeutral ? 'Hide' : 'Show'} {list.length} neutral player{list.length === 1 ? '' : 's'}
+                  </button>
+                  {showNeutral && list.map((p) => <InfluenceRow key={p.id} p={p} inf={influences.get(p.id)!} onPick={onPick} />)}
+                </div>
+              );
+            }
+            return (
+              <div key={t} className="influence-group">
+                <h3 className={`section-title ${t === 'positive' ? 'good-text' : 'bad-text'}`}>
+                  {TONE_TITLE[t]} <span className="muted">{list.length}</span>
+                </h3>
+                {list.length === 0 && <div className="muted small">{t === 'positive' ? 'Nobody is pulling the group together.' : 'Nobody is causing trouble.'}</div>}
+                {list.map((p) => (
+                  <InfluenceRow key={p.id} p={p} inf={influences.get(p.id)!} onPick={onPick} />
+                ))}
+              </div>
+            );
+          })}
+        </Card>
+        <Card title="Friendships and feuds" className="room-bonds">
+          {shownBonds.length === 0 && <div className="muted small">No close friendships or feuds right now.</div>}
+          {shownBonds.map((b) => {
+            const a = g.players[b.a];
+            const c = g.players[b.b];
+            return (
+              <div key={b.id} className={`bond-row ${b.kind}`}>
+                <span className={`factor-sign ${b.kind === 'friendship' ? 'plus' : 'minus'}`}>{b.kind === 'friendship' ? '+' : '−'}</span>
+                <div className="bond-main">
+                  <div className="bond-names">
+                    <button className="link-btn" onClick={() => onPick(a)}>{shortPlayerName(a)}</button>
+                    <span className="muted">{b.kind === 'friendship' ? ' & ' : ' vs '}</span>
+                    <button className="link-btn" onClick={() => onPick(c)}>{shortPlayerName(c)}</button>
+                  </div>
+                  <div className="muted small">
+                    {b.kind === 'friendship' ? 'Friends' : 'Feud'}: {b.reason.charAt(0).toLowerCase() + b.reason.slice(1)}
+                  </div>
+                </div>
+              </div>
+            );
+          })}
+          <p className="muted small">Friends feel more at home and play better together; selling one upsets the other. A feud hurts both players' chemistry until it blows over or one of them leaves.</p>
+        </Card>
+      </div>
+      <h2 className="section-title">Mood</h2>
       <div className="muted small">Least happy first. Tap a player to see everything that affects them.</div>
       <PlayerTable
         id="squad-mood"
@@ -412,6 +487,16 @@ function MoodView({ g, squad, onPick }: { g: GameState; squad: Player[]; onPick:
         ranges={[{ id: 'morale', label: 'Morale', get: (p) => p.morale }]}
       />
     </>
+  );
+}
+
+function InfluenceRow({ p, inf, onPick }: { p: Player; inf: Influence; onPick: (p: Player) => void }) {
+  return (
+    <button className="influence-row" onClick={() => onPick(p)}>
+      <span className={`factor-sign ${inf.tone === 'positive' ? 'plus' : inf.tone === 'negative' ? 'minus' : 'zero'}`}>{inf.tone === 'positive' ? '+' : inf.tone === 'negative' ? '−' : '•'}</span>
+      <span className="inf-name">{shortPlayerName(p)}</span>
+      <span className="inf-label muted">{inf.label}</span>
+    </button>
   );
 }
 
@@ -435,7 +520,9 @@ function PlayerSheet({ g, p, squad, update, onClose }: { g: ScreenProps['g']; p:
     );
   const club = g.clubs[p.clubId];
   const manager = g.managers[club.managerId];
-  const chem = playerChemistry(p, squad, manager);
+  const chem = playerChemistry(p, squad, manager, { bonds: bondsOf(g) });
+  const inf = squadInfluences(squad, bondsOf(g)).get(p.id);
+  const myBonds = bondsFor(g, p);
   const nat = p.nationality === 'RoW' ? 'Rest of world' : NATIONS[p.nationality as keyof typeof NATIONS]?.name;
   const bid = bidFor(g, p.id);
   const change = ratingChange(p);
@@ -510,6 +597,29 @@ function PlayerSheet({ g, p, squad, update, onClose }: { g: ScreenProps['g']; p:
         <span>Chemistry {chem.value}</span>
         <Bar value={chem.value} />
       </div>
+
+      {p.transferRequest && (
+        <div className="notice bad">
+          {p.lastName} has handed in a transfer request{p.transferRequest === 'refused' ? ' and you refused it. He is unsettling the dressing room until he cheers up or leaves.' : ' and is on the transfer list.'} His value is lower while he wants out.
+        </div>
+      )}
+
+      {(inf || myBonds.length > 0) && <h3>In the dressing room</h3>}
+      {inf && (
+        <div className="factor">
+          <span className={`factor-sign ${inf.tone === 'positive' ? 'plus' : inf.tone === 'negative' ? 'minus' : 'zero'}`}>{inf.tone === 'positive' ? '+' : inf.tone === 'negative' ? '−' : '•'}</span>
+          <span>{inf.label}</span>
+        </div>
+      )}
+      {myBonds.map(({ bond, other }) => (
+        <div key={bond.id} className="factor">
+          <span className={`factor-sign ${bond.kind === 'friendship' ? 'plus' : 'minus'}`}>{bond.kind === 'friendship' ? '+' : '−'}</span>
+          <span>
+            {bond.kind === 'friendship' ? 'Friends with' : 'Feuding with'} {other.firstName} {other.lastName}
+            {other.clubId !== p.clubId ? ' (left the club)' : ''} <span className="muted small">· {bond.reason}</span>
+          </span>
+        </div>
+      ))}
 
       <h3>What drives their chemistry</h3>
       <div className="factors">

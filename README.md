@@ -51,6 +51,7 @@ npm run build    # production build in dist/
 - Cups live under League → Cup and League → Continental, and cup ties show up in your fixtures and on the home screen.
 - Club pages: tap any club in a league table, fixture, result or cup tie to see its league place, manager, ground, squad (with your scouts' rating estimates and this season's apps, goals and average rating) and past league finishes.
 - Player histories: every player's career, season by season and club by club (appearances, goals, assists, average match rating, loans marked), with totals. Shown on your own player cards, on transfer cards and from club pages. Careers from before this was added start recording from the season in progress ([`src/game/playerHistory.ts`](src/game/playerHistory.ts)).
+- Dressing room (Squad → Dressing room): every player is a positive, neutral or negative influence (leaders and team players lift the group; unhappy egos, hotheads, mercenaries and players who want out drag it down), and the sum sets a dressing room atmosphere factor in everyone's chemistry. Named friendships (same country, same language, came up together) give both players a chemistry boost, and selling one upsets the other. Feuds come up as events ("your strikers refuse to pass to each other"): settle them or they hurt both players' chemistry until they blow over. Very unhappy players hand in transfer requests, which lowers their value; refuse one and he sours the dressing room until he cheers up. The numbers live in [`src/game/dressingRoom.ts`](src/game/dressingRoom.ts).
 
 ## Tuning
 

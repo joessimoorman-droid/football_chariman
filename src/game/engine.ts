@@ -20,6 +20,7 @@ import { createManager, initTransferSystems } from './worldgen';
 import { scoutingWeek, regionCost, topUpPools } from './scouting';
 import { coachFactor, physioFactor, refreshStaffMarket } from './staff';
 import { askingPrice, EMBARGO_AFTER_WEEKS, SUMMER_WINDOW_WEEKS, windowStatus, refreshTransferList, generateBids, levelQuality, managerWishlist, playerValue, windowOpen } from './transfers';
+import { bondsOf, dressingRoomOf, dressingRoomWeek } from './dressingRoom';
 import { academySeasonStart, intakeWeek, youthIntake } from './academy';
 import { anyClub, cupSeasonNotes, finishContinental, migrateCups, playCupTies, setupCups, startContinental } from './cups';
 import { endLoan, loanWageBill, nonLeagueWeek, playingClubId, returnFinishedLoans, trackLoanMatch, trainingFor } from './loanOut';
@@ -89,7 +90,7 @@ export function sideFor(state: GameState, clubId: number, squad?: Player[]): Sid
   let manager = state.managers[club.managerId];
   // How the manager gets on with you shows on match day.
   if (club.isPlayer) manager = { ...manager, quality: manager.quality * relationFactor(state.managerRelation) };
-  return prepareSide(club, manager, squad ?? squadOf(state, clubId));
+  return prepareSide(club, manager, squad ?? squadOf(state, clubId), club.isPlayer ? bondsOf(state) : undefined);
 }
 
 export function addNews(state: GameState, title: string, body: string, tone: NewsItem['tone'] = 'neutral'): void {
@@ -272,6 +273,7 @@ export function playWeek(state: GameState): WeekReport {
   weeklyFinances(state, club, pGroup.tier);
   nonLeagueWeek(state, rng);
   weeklyPlayerUpkeep(state, idx, rng);
+  dressingRoomWeek(state, rng);
   for (const line of scoutingWeek(state, rng, (p) => askingPrice(state, p), levelQuality(state) + 4)) addNews(state, 'Scout report', line, 'neutral');
   generateBids(state, rng);
   const newBids = state.incomingBids.filter((b) => !bidsBefore.has(b.id));
@@ -1016,6 +1018,8 @@ export function migrate(state: GameState): GameState {
   migrateNames(state);
   // Saves from before the CD to CB rename.
   migratePositions(state);
+  // Saves from before the dressing room start with a friendship or two.
+  dressingRoomOf(state);
   return state;
 }
 
