@@ -433,6 +433,27 @@ tr.zone-relegation .pos { border-left-color: var(--bad); }
 .cloud-tag.warn { background: var(--bad); color: #fff; }
 .save-card.cloud-only { border-style: dashed; }
 
+/* Career summary */
+.career-stats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-bottom: 10px; }
+.career-stat .big-number { font-size: 1.6rem; }
+.career-sub { font-weight: 800; font-size: 0.85rem; color: var(--muted); margin: 10px 0 4px; text-transform: uppercase; letter-spacing: 0.03em; }
+.career-table-wrap { overflow-x: auto; margin: 0 -8px; }
+.career-table td { vertical-align: top; }
+.career-table .outcome.good { color: var(--good); font-weight: 700; }
+.career-table .outcome.bad { color: var(--bad); font-weight: 700; }
+.career-table .desk-col { display: none; }
+.legend-list { padding-left: 22px; }
+.legend-list li > * { vertical-align: baseline; }
+.legend-list li { display: list-item; }
+.legend-list li b { float: right; }
+.current-dot { color: var(--good); font-size: 0.7rem; }
+
+/* First-visit tips */
+.settings-panel .field .muted { font-weight: 500; }
+.tip { background: #fef9c3; color: #713f12; border-radius: 14px; padding: 12px 14px; font-size: 0.92rem; line-height: 1.4; }
+.tip b { display: block; margin-bottom: 2px; }
+.tip .row-actions { margin-top: 8px; }
+
 /* ------------------------------------------------------------------
    Desktop layout
    Phones keep the layout above untouched: every wrapper added for the
@@ -499,6 +520,9 @@ tr.zone-relegation .pos { border-left-color: var(--bad); }
 
   /* League: full table beside your fixtures */
   .mobile-only { display: none; }
+  .career-stats { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .career-table .desk-col { display: table-cell; }
+  .desk-grid > .wide-card { grid-column: 1 / -1; }
   .desktop-only { display: block; }
   .league-layout { display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr); gap: 24px; align-items: start; }
   .league-main { display: flex; }

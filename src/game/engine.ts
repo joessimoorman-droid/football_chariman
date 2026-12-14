@@ -1,8 +1,10 @@
 import { FINANCE, SQUAD, TIER_QUALITY, TIER_SPREAD, wageFor } from './config';
 import {
   addMoney, defaultTicketPrice, formatMoney, expectedAttendance, prizeMoney, seasonTicketHolders, seasonTicketPrice, tvPerWeek,
+  formatWage,
 } from './finance';
 import { computeTable, makeFixtures, PRESEASON_WEEKS, tierRule } from './league';
+import { recordMatch, recordSeasonEnd, recordSeasonRollover } from './career';
 import { applyMatchToPlayers, prepareSide, simulateMatch, type Side } from './match';
 import { leagueWeeks, NATIONS, promotedCount } from './nations';
 import { migrateNames } from './nameMigration';
@@ -95,13 +97,8 @@ export function addNews(state: GameState, title: string, body: string, tone: New
   state.news = state.news.slice(0, 60);
 }
 
-export { formatMoney };
+export { formatMoney, formatWage };
 
-export function formatWage(state: GameState, weekly: number): string {
-  const mult = state.settings.wagePeriod === 'week' ? 1 : state.settings.wagePeriod === 'month' ? 52 / 12 : 52;
-  const unit = state.settings.wagePeriod === 'week' ? '/wk' : state.settings.wagePeriod === 'month' ? '/mo' : '/yr';
-  return formatMoney(state, weekly * mult) + unit;
-}
 
 // ---------- objectives ----------
 
@@ -424,6 +421,7 @@ export function reportPlayerMatch(state: GameState, m: MatchResult, competition?
   const us = home ? m.homeGoals : m.awayGoals;
   const them = home ? m.awayGoals : m.homeGoals;
   const opp = anyClub(state, home ? m.away : m.home);
+  recordMatch(state, m, competition, neutral);
   const verb = us > them ? 'beat' : us < them ? 'lost to' : 'drew with';
   const score = `${us}-${them}`;
   const scorers = m.events
@@ -665,6 +663,7 @@ export function endSeason(state: GameState): void {
     cupNotes: cupSeasonNotes(state),
   };
   state.lastSeasonSummary = summary;
+  recordSeasonEnd(state);
   const wasOpen = windowOpen(state);
   state.phase = 'seasonEnd';
 
@@ -717,6 +716,7 @@ export function beginNextSeason(state: GameState): void {
 
   // The continental cup is finished before the next season; its foreign squads are no longer needed.
   finishContinental(state, rng);
+  recordSeasonRollover(state);
   if (state.continental) {
     state.continental.foreignPlayers = {};
     state.continental.foreignManagers = {};
