@@ -26,7 +26,8 @@ function playToSeasonEnd(s: GameState) {
 describe('loaning players out', () => {
   it('offers clubs plus a non-league side and sends the player to the host squad', () => {
     const s = newGame();
-    const p = mine(s).sort((a, b) => a.rating - b.rating)[0];
+    // The weakest player some club would play (with the very weakest, it depends on the generated world).
+    const p = mine(s).sort((a, b) => a.rating - b.rating).find((x) => loanOffers(s, x).length > 1)!;
     const offers = loanOffers(s, p);
     expect(offers.length).toBeGreaterThan(1);
     expect(offers[offers.length - 1].clubId).toBe(0);
@@ -43,8 +44,9 @@ describe('loaning players out', () => {
 
   it('plays for the host, then comes back at the end of a half-season loan', () => {
     const s = newGame();
-    const p = mine(s).sort((a, b) => a.rating - b.rating)[0];
-    const host = loanOffers(s, p).find((o) => o.clubId > 0 && o.role === 'Starter') ?? loanOffers(s, p)[0];
+    // The weakest player a club would start (with the very weakest, it depends on the generated world).
+    const p = mine(s).sort((a, b) => a.rating - b.rating).find((x) => loanOffers(s, x).some((o) => o.clubId > 0 && o.role === 'Starter'))!;
+    const host = loanOffers(s, p).find((o) => o.clubId > 0 && o.role === 'Starter')!;
     const half = loanLengths(s).find((l) => l.id === 'half')!;
     loanOut(s, p.id, host, half);
     while (p.loan && s.phase === 'season') playWeek(s);

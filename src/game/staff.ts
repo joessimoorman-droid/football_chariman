@@ -1,5 +1,6 @@
 import { NATIONS } from './nations';
-import { personName } from './names';
+import { worldNames } from './nameRegistry';
+import { fullNameOf, generateName } from './personNames';
 import type { Rng } from './rng';
 import type { GameState, NationId, Position, Staff, StaffRole } from './types';
 import { lineOf } from './positions';
@@ -33,9 +34,10 @@ export function maxStarsFor(reputation: number): number {
   return Math.max(2, Math.min(5, 1 + Math.floor(reputation / 18)));
 }
 
-export function createStaff(rng: Rng, id: number, role: StaffRole, stars: number, nation: NationId): Staff {
-  const n = personName(rng, rng.chance(0.8) ? nation : 'RoW');
-  return { id, name: `${n.first} ${n.last}`, role, stars, wage: staffWage(stars, nation), age: rng.int(28, 62) };
+/** `world` holds names already in use, to keep the new name unique. */
+export function createStaff(rng: Rng, id: number, role: StaffRole, stars: number, nation: NationId, world?: Set<string>): Staff {
+  const n = generateName(rng, rng.chance(0.8) ? nation : 'RoW', { taken: { world } });
+  return { id, name: fullNameOf(n), role, stars, wage: staffWage(stars, nation), age: rng.int(28, 62) };
 }
 
 /** A fresh list of people available to hire, shaped by the club's reputation. */
@@ -47,7 +49,7 @@ export function refreshStaffMarket(state: GameState, rng: Rng): void {
     const count = role === 'Scout' ? 4 : 2;
     for (let i = 0; i < count; i++) {
       const stars = Math.max(1, Math.min(cap, Math.round(rng.range(1, cap + 0.49))));
-      market.push(createStaff(rng, state.nextId++, role, stars, state.nation));
+      market.push(createStaff(rng, state.nextId++, role, stars, state.nation, worldNames(state)));
     }
   }
   state.staffMarket = market.sort((a, b) => a.role.localeCompare(b.role) || b.stars - a.stars);

@@ -493,6 +493,8 @@ export interface GameState {
   events?: ClubEvents;
   /** Things that happened since the chairman last looked, shown as a pop-up. Missing in older saves. */
   alerts?: GameAlert[];
+  /** Version of the one-time name clean-up this save has had (see nameMigration.ts). Missing means 1: the old name pools. */
+  namesVersion?: number;
   /** Transfer deadline day for the window that is about to close. Missing in older saves. */
   deadline?: DeadlineDay | null;
 }

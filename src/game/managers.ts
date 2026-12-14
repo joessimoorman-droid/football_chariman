@@ -3,6 +3,7 @@ import { addMoney, formatMoney } from './finance';
 import { NATIONS } from './nations';
 import type { Rng } from './rng';
 import type { GameState, Manager } from './types';
+import { worldNames } from './nameRegistry';
 import { createManager } from './worldgen';
 
 export const FREE_POOL = 8;
@@ -46,7 +47,7 @@ export function topUpFreeManagers(state: GameState, rng: Rng): void {
   while (state.freeManagers.length < FREE_POOL) {
     const tier = rng.weighted([1, 2, 3, 4, 5], [1, 2, 3, 3, 3]);
     const id = state.nextId++;
-    state.managers[id] = createManager(rng, id, state.nation, levelQuality(state, tier) + rng.normal() * 5);
+    state.managers[id] = createManager(rng, id, state.nation, levelQuality(state, tier) + rng.normal() * 5, worldNames(state));
     state.freeManagers.push(id);
   }
 }
@@ -150,7 +151,7 @@ export function maybePoach(state: GameState, rng: Rng): string | null {
   state.freeManagers.push(theirs);
   // The assistant takes over until you appoint someone.
   const caretakerId = state.nextId++;
-  state.managers[caretakerId] = createManager(rng, caretakerId, state.nation, m.quality - 8);
+  state.managers[caretakerId] = createManager(rng, caretakerId, state.nation, m.quality - 8, worldNames(state));
   state.managers[caretakerId].name += ' (caretaker)';
   state.managers[caretakerId].contractYears = 1;
   club.managerId = caretakerId;

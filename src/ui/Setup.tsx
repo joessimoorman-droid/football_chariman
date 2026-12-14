@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { SETUP } from '../game/config';
-import { clubName, personName, townName } from '../game/names';
+import { clubName, townName } from '../game/names';
+import { fullNameOf, generateName } from '../game/personNames';
 import { NATIONS, NATION_IDS } from '../game/nations';
 import { Rng } from '../game/rng';
 import type { Badge as BadgeT, Difficulty, NationId, SetupSliders } from '../game/types';
@@ -45,15 +46,13 @@ export function Setup({ slot, onCancel, onStart }: { slot: number; onCancel: () 
     setName(clubName(rng, n, t));
   };
   const randomChairman = () => {
-    const p = personName(rng, nation);
-    setChairman(`${p.first} ${p.last}`);
+    setChairman(fullNameOf(generateName(rng, nation)));
   };
 
   const pickNation = (n: NationId) => {
     setNation(n);
     randomClub(n);
-    const p = personName(rng, n);
-    setChairman(`${p.first} ${p.last}`);
+    setChairman(fullNameOf(generateName(rng, n)));
   };
 
   const canNext = step === 0 ? true : step === 1 ? name.trim().length > 1 : step === 2 ? chairman.trim().length > 1 : left >= 0;

@@ -2,6 +2,7 @@ import { roundNice, SQUAD, TIER_QUALITY, wageFor } from './config';
 import { addMoney, formatMoney } from './finance';
 import { PRESEASON_WEEKS } from './league';
 import { leagueWeeks, NATIONS } from './nations';
+import { nameTaken } from './nameRegistry';
 import { createPlayer, fullName, setExpectations } from './players';
 import { FORMATIONS, lineOf } from './positions';
 import type { Rng } from './rng';
@@ -246,7 +247,7 @@ function refillClub(state: GameState, rng: Rng, clubId: number, position: Positi
   const squad = Object.values(state.players).filter((p) => p.clubId === clubId && !p.academy);
   if (squad.length >= 18) return;
   const tier = state.groups.find((g) => g.clubIds.includes(clubId))?.tier ?? 5;
-  const p = createPlayer(rng, { id: state.nextId++, clubId, nation: state.nation, position, rating: TIER_QUALITY[tier] + NATIONS[state.nation].strength - 2 });
+  const p = createPlayer(rng, { id: state.nextId++, clubId, nation: state.nation, position, rating: TIER_QUALITY[tier] + NATIONS[state.nation].strength - 2 }, nameTaken(state, clubId));
   state.players[p.id] = p;
   setExpectations([...squad, p]);
 }

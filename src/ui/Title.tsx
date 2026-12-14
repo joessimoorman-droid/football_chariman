@@ -279,6 +279,17 @@ export function Title({ onNew, onLoad, cloudBusy }: { onNew: (slot: number) => v
         {backend ? 'Careers are saved on this device and uploaded to the cloud after each week.' : 'Saves stay on this device.'} Tap ⤓ on a career to keep a
         backup file.
       </p>
+      <p className="fineprint">
+        Names data from{' '}
+        <a href="https://onomaverse.com/datasets" target="_blank" rel="noreferrer">
+          Onomaverse
+        </a>
+        , licensed{' '}
+        <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noreferrer">
+          CC BY 4.0
+        </a>
+        .
+      </p>
       <GameVersion />
     </div>
   );

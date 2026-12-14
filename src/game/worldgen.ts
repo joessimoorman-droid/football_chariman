@@ -2,7 +2,10 @@ import { stadiumCapacity, stadiumFor } from './stadium';
 import { managerWageFor, SETUP, TIER_QUALITY, TIER_SPREAD } from './config';
 import { TYPICAL_FANBASE } from './finance';
 import { NATIONS, groupLabel } from './nations';
-import { personName, shortName, uniqueClubName } from './names';
+import { shortName, uniqueClubName } from './names';
+import { NAMES_VERSION } from './nameMigration';
+import { worldNames } from './nameRegistry';
+import { fullNameOf, generateName } from './personNames';
 import { createSquad } from './players';
 import { FORMATION_IDS } from './positions';
 import { Rng } from './rng';
@@ -92,12 +95,13 @@ export interface NewGameOptions {
 const STYLES: ManagerStyle[] = ['Attacking', 'Defensive', 'Possession', 'Counter', 'Youth developer'];
 const PERSONALITIES: Personality[] = ['Team player', 'Leader', 'Ego', 'Mercenary', 'Loyal', 'Hothead'];
 
-export function createManager(rng: Rng, id: number, nation: NationId, quality: number): Manager {
-  const n = personName(rng, nation);
+/** `world` holds names already in use, to keep the new manager's name unique. */
+export function createManager(rng: Rng, id: number, nation: NationId, quality: number, world?: Set<string>): Manager {
+  const n = generateName(rng, nation, { taken: { world } });
   const q = Math.max(15, Math.min(95, quality));
   return {
     id,
-    name: `${n.first} ${n.last}`,
+    name: fullNameOf(n),
     age: rng.int(36, 64),
     quality: q,
     style: rng.pick(STYLES),
@@ -131,6 +135,7 @@ export function createWorld(opts: NewGameOptions): GameState {
   const managers: Record<number, Manager> = {};
   const groups: LeagueGroup[] = [];
   const usedNames = new Set<string>([opts.clubName]);
+  const people = new Set<string>([opts.chairmanName]);
 
   for (const rule of nation.tiers) {
     rule.groupNames.forEach((_, gi) => {
@@ -149,7 +154,7 @@ export function createWorld(opts: NewGameOptions): GameState {
         const fanbase = Math.round(TYPICAL_FANBASE[rule.tier] * rng.range(0.55, 1.7));
         const reputation = Math.round(Math.max(5, Math.min(95, [0, 80, 62, 47, 35, 24][rule.tier] + (quality - TIER_QUALITY[rule.tier]) * 1.5 + rng.normal() * 3)));
         const managerId = newId();
-        managers[managerId] = createManager(rng, managerId, opts.nation, quality + rng.normal() * 6);
+        managers[managerId] = createManager(rng, managerId, opts.nation, quality + rng.normal() * 6, people);
 
         const club: Club = {
           id,
@@ -182,10 +187,10 @@ export function createWorld(opts: NewGameOptions): GameState {
           club.trainingGround = 1 + Math.round(s.training * 0.9);
           club.academy = 1 + Math.round(s.academy * 0.9);
           club.reputation = 18 + Math.round((s.fanbase + s.stadium) / 2);
-          managers[managerId] = createManager(rng, managerId, opts.nation, TIER_QUALITY[5] + nation.strength + rng.normal() * 3);
+          managers[managerId] = createManager(rng, managerId, opts.nation, TIER_QUALITY[5] + nation.strength + rng.normal() * 3, people);
         }
 
-        const squad = createSquad(rng, newId, id, opts.nation, squadQuality);
+        const squad = createSquad(rng, newId, id, opts.nation, squadQuality, people);
         for (const p of squad) players[p.id] = p;
         clubs[id] = club;
         group.clubIds.push(id);
@@ -198,6 +203,7 @@ export function createWorld(opts: NewGameOptions): GameState {
 
   const state: GameState = {
     version: 1,
+    namesVersion: NAMES_VERSION,
     slot: opts.slot,
     savedAt: Date.now(),
     rngState: rng.state,
@@ -249,8 +255,8 @@ export function createWorld(opts: NewGameOptions): GameState {
 
 /** Starting staff (a scout watching home and a physio), the staff market and foreign player pools. */
 export function initTransferSystems(state: GameState, rng: Rng): void {
-  const scout = createStaff(rng, state.nextId++, 'Scout', rng.int(1, 2), state.nation);
-  const physio = createStaff(rng, state.nextId++, 'Physio', 1, state.nation);
+  const scout = createStaff(rng, state.nextId++, 'Scout', rng.int(1, 2), state.nation, worldNames(state));
+  const physio = createStaff(rng, state.nextId++, 'Physio', 1, state.nation, worldNames(state));
   state.staff = [scout, physio];
   assignScout(state, scout.id, state.nation, {});
   refreshStaffMarket(state, rng);

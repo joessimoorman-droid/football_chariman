@@ -1,6 +1,7 @@
 import { SQUAD, TIER_QUALITY, wageFor } from './config';
 import { PRESEASON_WEEKS } from './league';
 import { leagueWeeks, NATIONS } from './nations';
+import { nameTaken } from './nameRegistry';
 import { createPlayer, fullName, setExpectations, SQUAD_TEMPLATE } from './players';
 import type { Rng } from './rng';
 import { bestStars } from './staff';
@@ -45,7 +46,7 @@ export function youthIntake(state: GameState, rng: Rng): Player[] {
       age: rng.int(15, 17),
       // Youngsters start well below the first team, closer with a good academy.
       rating: Math.min(base - 6, 26 + club.academy * 1.8 + hoy * 1.2),
-    });
+    }, nameTaken(state, club.id));
     const gem = rng.chance(0.03 + club.academy * 0.006 + hoy * 0.01);
     p.potential = Math.min(97, Math.max(p.rating + 8, base + rng.range(-8, 10) + club.academy * 1.3 + hoy * 2 + (gem ? rng.range(12, 22) : 0)));
     p.academy = true;
