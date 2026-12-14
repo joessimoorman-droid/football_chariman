@@ -500,7 +500,7 @@ function InfluenceRow({ p, inf, onPick }: { p: Player; inf: Influence; onPick: (
   );
 }
 
-function PlayerSheet({ g, p, squad, update, onClose }: { g: ScreenProps['g']; p: Player; squad: Player[]; update: () => void; onClose: () => void }) {
+export function PlayerSheet({ g, p, squad, update, onClose }: { g: ScreenProps['g']; p: Player; squad: Player[]; update: () => void; onClose: () => void }) {
   const [renewing, setRenewing] = useState(false);
   const [releasing, setReleasing] = useState(false);
   const [loaning, setLoaning] = useState(false);
