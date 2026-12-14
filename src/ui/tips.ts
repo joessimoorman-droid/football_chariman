@@ -24,7 +24,7 @@ export const TIPS: Record<string, { title: string; body: string }> = {
   },
   finances: {
     title: 'The money',
-    body: 'Money in and out by season and by week. Staying in the red costs interest, then brings a transfer embargo, then forced sales.',
+    body: 'Your normal week shows regular income against regular costs, and flags any cost that takes too big a share. Below it, see where the money went this week, this season or in any past season. Staying in the red costs interest, then brings a transfer embargo, then forced sales.',
   },
 };
 

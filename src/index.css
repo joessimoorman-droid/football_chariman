@@ -257,6 +257,38 @@ tr.zone-relegation .pos { border-left-color: var(--bad); }
 .bd-track .in { height: 100%; background: var(--good); border-radius: 999px; }
 .bd-track .out { height: 100%; background: var(--bad); border-radius: 999px; }
 .bd-total { display: flex; justify-content: space-between; border-top: 1px solid var(--line); padding-top: 6px; font-size: 0.9rem; }
+.bd-label small { font-weight: 600; }
+.bd-right { display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; }
+.bd-track .neutral { height: 100%; background: #94a3b8; border-radius: 999px; }
+.bd-track .warn { height: 100%; background: var(--warn); border-radius: 999px; }
+.tag.warn { background: #fef3c7; color: #92400e; }
+.spark { display: inline-flex; align-items: flex-end; gap: 1px; width: 52px; height: 16px; }
+.spark i { flex: 1; min-width: 2px; border-radius: 1px; }
+.spark i.in { background: var(--good); opacity: 0.75; }
+.spark i.out { background: var(--bad); opacity: 0.75; }
+.budget-head { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; background: #f1f5f9; border-radius: 12px; padding: 10px 12px; border-left: 5px solid var(--good); }
+.budget-head.high { border-left-color: var(--warn); }
+.budget-head.over { border-left-color: var(--bad); }
+.budget-head b { font-size: 1.05rem; }
+.budget-verdict { margin: 10px 0 12px; }
+.budget-track { position: relative; overflow: visible; }
+.budget-mark { position: absolute; top: -3px; bottom: -3px; width: 2px; background: var(--ink); border-radius: 1px; }
+.budget-row .fineprint { margin-top: 3px; }
+.where-net { display: flex; justify-content: space-between; align-items: baseline; margin: 12px 0 4px; font-weight: 700; }
+.where-net b { font-size: 1.3rem; }
+.where-net.bad b { color: var(--bad); }
+.where-net.good b { color: var(--good); }
+.where-h { font-size: 0.95rem; margin: 12px 0 8px; }
+.week-chart { display: flex; gap: 4px; height: 120px; margin-bottom: 8px; }
+.wc-col { flex: 1; display: flex; flex-direction: column; align-items: stretch; min-width: 0; }
+.wc-up, .wc-down { flex: 1; display: flex; }
+.wc-up { align-items: flex-end; border-bottom: 1px solid var(--line); }
+.wc-down { align-items: flex-start; }
+.wc-col i { display: block; width: 100%; border-radius: 3px; }
+.wc-col i.in { background: var(--good); }
+.wc-col i.out { background: var(--bad); }
+.wc-col small { text-align: center; font-size: 0.65rem; color: var(--muted); }
+tr.selected-row td { background: #eef2f7; }
 .plain-list { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 6px; line-height: 1.35; }
 
 /* Match day */
@@ -549,9 +581,6 @@ tr.zone-relegation .pos { border-left-color: var(--bad); }
   .lu-name { font-size: 0.9rem; }
 
   .filters { grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); }
-  /* Finances: income and spending side by side, loans after them */
-  .finance-grid > :first-child { order: 1; }
-  .finance-grid > :nth-child(5) { order: 2; }
   .market-row, .player-row { min-height: 68px; }
 }
 
