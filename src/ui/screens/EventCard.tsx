@@ -7,7 +7,7 @@ import { Card } from '../common';
 type Result = NonNullable<ReturnType<typeof answerEvent>>;
 
 /** A club event waiting for an answer, then what came of it. */
-export function EventCard({ g, update }: { g: GameState; update: () => void }) {
+export function EventCard({ g, update, onDone }: { g: GameState; update: () => void; onDone?: () => void }) {
   const [result, setResult] = useState<Result | null>(null);
   const pending = g.events?.pending;
 
@@ -17,7 +17,13 @@ export function EventCard({ g, update }: { g: GameState; update: () => void }) {
         <div className="event-kicker">What happened</div>
         <div className="event-title">{result.title}</div>
         <p className="event-body">{result.text}</p>
-        <button className="btn small" onClick={() => setResult(null)}>
+        <button
+          className="btn small"
+          onClick={() => {
+            setResult(null);
+            onDone?.();
+          }}
+        >
           OK
         </button>
       </Card>

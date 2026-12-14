@@ -491,6 +491,33 @@ export interface GameState {
   midweekPlayed?: number;
   /** Random club events. Missing in saves from before events existed. */
   events?: ClubEvents;
+  /** Things that happened since the chairman last looked, shown as a pop-up. Missing in older saves. */
+  alerts?: GameAlert[];
+  /** Transfer deadline day for the window that is about to close. Missing in older saves. */
+  deadline?: DeadlineDay | null;
+}
+
+/** Something worth a pop-up: the window opening or closing, a bid, a youth intake. */
+export interface GameAlert {
+  id: number;
+  kind: 'windowOpen' | 'windowClosed' | 'bid' | 'youth' | 'sponsor' | 'deadline' | 'manager';
+  title: string;
+  body: string;
+  tone: 'good' | 'bad' | 'neutral';
+  season: number;
+  week: number;
+}
+
+/** The last day of a transfer window, played hour by hour if the chairman takes part. */
+export interface DeadlineDay {
+  /** season*100+week of the window's last week, so each window gets one. */
+  key: number;
+  /** Hours played so far, 0-12. */
+  hour: number;
+  /** Taking part and hours are left. False once skipped or finished. */
+  active: boolean;
+  /** What happened, newest first. */
+  log: { hour: number; text: string; tone: 'good' | 'bad' | 'neutral' }[];
 }
 
 // ---------- cups ----------
