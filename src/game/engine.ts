@@ -20,6 +20,7 @@ import { createManager, initTransferSystems } from './worldgen';
 import { scoutingWeek, regionCost, topUpPools } from './scouting';
 import { coachFactor, physioFactor, refreshStaffMarket } from './staff';
 import { askingPrice, EMBARGO_AFTER_WEEKS, SUMMER_WINDOW_WEEKS, windowStatus, refreshTransferList, generateBids, levelQuality, managerWishlist, playerValue, windowOpen } from './transfers';
+import { lastWindowWeek } from './deadline';
 import { bondsOf, dressingRoomOf, dressingRoomWeek } from './dressingRoom';
 import { academySeasonStart, intakeWeek, youthIntake } from './academy';
 import { anyClub, cupSeasonNotes, finishContinental, migrateCups, playCupTies, setupCups, startContinental } from './cups';
@@ -201,6 +202,8 @@ export function playWeek(state: GameState): WeekReport {
   const pGroup = playerGroup(state);
   if (state.midweekPlayed !== state.season * 100 + state.week) closeWeek(club, state.season, state.week);
   const wasOpen = windowOpen(state);
+  // The window shuts at the end of this week: no new bids that could never be answered.
+  const shutting = lastWindowWeek(state);
   const bidsBefore = new Set(state.incomingBids.map((b) => b.id));
   const managerBefore = club.managerId;
   state.midweekPlayed = undefined;
@@ -279,7 +282,7 @@ export function playWeek(state: GameState): WeekReport {
   weeklyPlayerUpkeep(state, idx, rng);
   dressingRoomWeek(state, rng);
   for (const line of scoutingWeek(state, rng, (p) => askingPrice(state, p), levelQuality(state) + 4)) addNews(state, 'Scout report', line, 'neutral');
-  generateBids(state, rng);
+  if (!shutting) generateBids(state, rng);
   const newBids = state.incomingBids.filter((b) => !bidsBefore.has(b.id));
   if (newBids.length) {
     const lines = newBids.map((b) => `${b.fromName} offer ${formatMoney(state, b.fee)} for ${fullName(state.players[b.playerId])}.`);

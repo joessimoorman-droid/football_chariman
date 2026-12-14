@@ -3,11 +3,13 @@ import type { GameState } from '../../game/types';
 import { Card, Sheet } from '../common';
 import type { Tab } from '../GameShell';
 
-/** Asked when the chairman moves on from the last week of a window. */
-export function DeadlinePrompt({ g, update, onClose }: { g: GameState; update: () => void; onClose: () => void }) {
+export type DeadlineChoice = 'skip' | 'take';
+
+/** Asked when the chairman moves on from the last week of a window. Closing it without a choice passes no choice. */
+export function DeadlinePrompt({ g, update, onClose }: { g: GameState; update: () => void; onClose: (choice?: DeadlineChoice) => void }) {
   const listed = Object.values(g.players).filter((p) => p.clubId === g.playerClubId && p.listed).length;
   return (
-    <Sheet title="⏰ Transfer deadline day" onClose={onClose} className="popup">
+    <Sheet title="⏰ Transfer deadline day" onClose={() => onClose()} className="popup">
       <p>
         The window shuts after this week. Do you want to take part in deadline day? You get {DEADLINE_HOURS} hours, one turn each, to finish your business before the 23:00
         deadline.
@@ -16,6 +18,7 @@ export function DeadlinePrompt({ g, update, onClose }: { g: GameState; update: (
         <li>Clubs that left it late bid for your players, and they pay more as the deadline gets closer.</li>
         <li>Clubs drop the price of their listed players hour by hour.</li>
         <li>You can buy, sell and answer bids in the Transfers tab between hours.</li>
+        <li>Bids you haven't answered by 23:00 lapse.</li>
       </ul>
       {listed > 0 && (
         <p className="muted small">
@@ -28,7 +31,7 @@ export function DeadlinePrompt({ g, update, onClose }: { g: GameState; update: (
           onClick={() => {
             skipDeadlineDay(g);
             update();
-            onClose();
+            onClose('skip');
           }}
         >
           Skip it
@@ -38,7 +41,7 @@ export function DeadlinePrompt({ g, update, onClose }: { g: GameState; update: (
           onClick={() => {
             startDeadlineDay(g);
             update();
-            onClose();
+            onClose('take');
           }}
         >
           Take part

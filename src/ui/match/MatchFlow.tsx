@@ -30,7 +30,21 @@ export interface CupFlow {
   note: () => string | undefined;
 }
 
-export function MatchFlow({ g, fixture, onDone, cup }: { g: GameState; fixture: { home: number; away: number }; onDone: () => void; update: () => void; cup?: CupFlow }) {
+export function MatchFlow({
+  g,
+  fixture,
+  onDone,
+  onBack,
+  cup,
+}: {
+  g: GameState;
+  fixture: { home: number; away: number };
+  onDone: () => void;
+  /** Leave before kick-off: nothing has been played yet. */
+  onBack?: () => void;
+  update: () => void;
+  cup?: CupFlow;
+}) {
   const [stage, setStage] = useState<Stage>('pre');
   const [report, setReport] = useState<WeekReport | null>(null);
   const home = anyClub(g, fixture.home);
@@ -63,6 +77,11 @@ export function MatchFlow({ g, fixture, onDone, cup }: { g: GameState; fixture: 
     <div className="matchday">
       {stage === 'pre' && (
         <div className="stack">
+          {onBack && (
+            <button className="btn ghost small match-back" onClick={onBack}>
+              ◂ Back
+            </button>
+          )}
           {cup && <div className="cup-banner">{cup.label}{cup.neutral ? ' · neutral ground' : ''}</div>}
           <Scoreboard g={g} homeId={home.id} awayId={away.id} label="Kick-off" />
           <StrengthCompare h={pre.hs} a={pre.as} />
