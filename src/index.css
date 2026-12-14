@@ -35,6 +35,7 @@ input, select { font: inherit; }
 .small { font-size: 0.85rem; }
 .center { text-align: center; }
 .fineprint { color: var(--muted); font-size: 0.78rem; line-height: 1.4; }
+.fineprint a { color: inherit; }
 .game-version { color: var(--muted); opacity: 0.7; font-size: 0.65rem; text-align: center; margin-top: auto; grid-column: 1 / -1; }
 .stack { display: flex; flex-direction: column; gap: 14px; }
 .stack-tight { display: flex; flex-direction: column; gap: 6px; }

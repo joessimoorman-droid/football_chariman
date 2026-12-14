@@ -104,9 +104,9 @@ describe('Continental Champions Cup', () => {
 
   it('the player plays each match after the season with squads frozen, and winning it is the victory', () => {
     // Put the player club in the top tier with a team far better than anyone else.
-    // Ties can still go to penalties, so allow a few attempts.
+    // Ties can still go to penalties and even this team wins only about one run in three, so allow plenty of attempts.
     let won: GameState | null = null;
-    for (let seed = 5; seed < 12 && !won; seed++) {
+    for (let seed = 5; seed < 30 && !won; seed++) {
       const state = world('NED', seed);
       const top = state.groups.find((g) => g.tier === 1)!;
       const own = state.groups.find((g) => g.clubIds.includes(state.playerClubId))!;

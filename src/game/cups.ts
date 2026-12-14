@@ -4,6 +4,7 @@ import { computeTable, PRESEASON_WEEKS } from './league';
 import { applyMatchToPlayers, prepareSide, simulateMatch, type Side } from './match';
 import { leagueWeeks, NATIONS, NATION_IDS } from './nations';
 import { clubName, shortName, townName } from './names';
+import { worldNames } from './nameRegistry';
 import { createSquad } from './players';
 import { Rng } from './rng';
 import { physioFactor } from './staff';
@@ -648,7 +649,7 @@ function createForeignClub(state: GameState, rng: Rng, cc: ContinentalCup, natio
   const name = clubName(rng, nation, town);
   const quality = TIER_QUALITY[1] + NATIONS[nation].strength + [4, 2, 0, -1, -2, -3][place - 1] + rng.normal() * 2;
   const managerId = state.nextId++;
-  cc.foreignManagers[managerId] = createManager(rng, managerId, nation, quality + rng.normal() * 4);
+  cc.foreignManagers[managerId] = createManager(rng, managerId, nation, quality + rng.normal() * 4, worldNames(state));
   const primary = rng.pick(KIT_COLOURS);
   let secondary = rng.pick(KIT_COLOURS);
   while (secondary === primary) secondary = rng.pick(KIT_COLOURS);
@@ -674,7 +675,7 @@ function createForeignClub(state: GameState, rng: Rng, cc: ContinentalCup, natio
   };
   cc.nationOf[id] = nation;
   // A lean squad of 18 (one fewer centre-back, full-back, holding midfielder and striker), which keeps the save small.
-  for (const p of createSquad(rng, () => state.nextId++, id, nation, quality).filter((_, i) => ![3, 7, 11, 21].includes(i))) {
+  for (const p of createSquad(rng, () => state.nextId++, id, nation, quality, worldNames(state)).filter((_, i) => ![3, 7, 11, 21].includes(i))) {
     p.region = nation;
     cc.foreignPlayers[p.id] = p;
   }

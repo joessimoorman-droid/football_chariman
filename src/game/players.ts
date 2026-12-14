@@ -1,5 +1,5 @@
 import { NATIONS, NATION_IDS } from './nations';
-import { personName } from './names';
+import { generateName, type NameTaken } from './personNames';
 import { SECONDARY } from './positions';
 import type { Rng } from './rng';
 import { wageFor } from './config';
@@ -42,11 +42,12 @@ export interface PlayerSeed {
   region?: string;
 }
 
-export function createPlayer(rng: Rng, seed: PlayerSeed): Player {
+/** `taken` keeps the name unique at the club and, where possible, in the whole game. */
+export function createPlayer(rng: Rng, seed: PlayerSeed, taken?: NameTaken): Player {
   const age = seed.age ?? pickAge(rng);
   const { nationality, language } =
     seed.region === 'RoW' ? { nationality: 'RoW', language: 'Other' } : pickNationality(rng, seed.nation);
-  const name = personName(rng, nationality === 'RoW' ? 'RoW' : (nationality as NationId));
+  const name = generateName(rng, nationality, { gender: 'M', taken });
   const rating = Math.max(15, Math.min(95, seed.rating + rng.normal() * 4));
   let headroom = 0;
   if (age <= 20) headroom = rng.range(6, 28);
@@ -103,11 +104,14 @@ export function createPlayer(rng: Rng, seed: PlayerSeed): Player {
 }
 
 /** Build a full squad around a target average rating. */
-export function createSquad(rng: Rng, nextId: () => number, clubId: number, nation: NationId, avgRating: number): Player[] {
+export function createSquad(rng: Rng, nextId: () => number, clubId: number, nation: NationId, avgRating: number, world?: Set<string>): Player[] {
+  const club = new Set<string>();
   const squad = SQUAD_TEMPLATE.map((position, i) => {
     // First choices are a bit better than back-ups.
     const depthShift = i % 2 === 0 ? 2 : -2;
-    return createPlayer(rng, { id: nextId(), clubId, nation, rating: avgRating + depthShift, position });
+    const p = createPlayer(rng, { id: nextId(), clubId, nation, rating: avgRating + depthShift, position }, { club, world });
+    club.add(fullName(p));
+    return p;
   });
   setExpectations(squad);
   return squad;

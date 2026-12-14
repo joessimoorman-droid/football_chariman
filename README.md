@@ -52,3 +52,11 @@ npm run build    # production build in dist/
 ## Tuning
 
 All balance numbers live in [`src/game/config.ts`](src/game/config.ts). Match strength uses the design doc's weighting: team rating 50%, chemistry 20%, manager 15%, morale and home advantage 15%, plus luck.
+
+## Names
+
+Players, managers and staff get names that fit their nationality, drawn from real first-name and surname frequencies (smoothed as `frequency ** 0.6` so the most common names do not crowd out the rest). No two players at a club share a name, and repeats across a league are avoided. Nationalities without their own data use a related country or a Rest of World mix. The generator lives in [`src/game/personNames.ts`](src/game/personNames.ts); careers from before it get their duplicate player names replaced once when loaded ([`src/game/nameMigration.ts`](src/game/nameMigration.ts)).
+
+## Credits
+
+Names data from Onomaverse (https://onomaverse.com/datasets), licensed [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The bundled copy is cleaned and trimmed; see [`data/onomaverse/`](data/onomaverse/) for the changes, the licence and the upstream notice.

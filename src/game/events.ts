@@ -14,6 +14,7 @@ import { roundNice, TIER_QUALITY, wageFor } from './config';
 import { addMoney, defaultTicketPrice, formatMoney } from './finance';
 import { adjustRelation } from './managers';
 import { NATIONS } from './nations';
+import { nameTaken } from './nameRegistry';
 import { createPlayer, fullName, SQUAD_TEMPLATE } from './players';
 import { Rng } from './rng';
 import type { Club, ClubEffect, ClubEvents, EventChoice, GameState, Manager, NewsItem, PendingEvent, Player } from './types';
@@ -539,7 +540,7 @@ const DEFS: EventDef[] = [
         apply: (c) => {
           const base = TIER_QUALITY[c.tier] + NATIONS[c.s.nation].strength;
           const rating = Math.min(base - 6, 28 + c.club.academy * 1.8);
-          const p = createPlayer(c.rng, { id: c.s.nextId++, clubId: c.club.id, nation: c.s.nation, position: c.rng.pick(SQUAD_TEMPLATE), age: 15, rating });
+          const p = createPlayer(c.rng, { id: c.s.nextId++, clubId: c.club.id, nation: c.s.nation, position: c.rng.pick(SQUAD_TEMPLATE), age: 15, rating }, nameTaken(c.s, c.club.id));
           p.potential = Math.min(97, Math.max(p.rating + 15, base + c.rng.range(4, 16)));
           p.academy = true;
           p.seasonStartRating = p.rating;

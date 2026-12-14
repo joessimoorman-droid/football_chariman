@@ -1,7 +1,7 @@
 import type { NationId } from './types';
 import type { Rng } from './rng';
 
-// Name pools for fictional people, towns and clubs. Towns are built from
+// Name pools for towns and clubs (and, before personNames.ts, for people). Towns are built from
 // syllables so they read as local without naming real places.
 
 interface NamePool {
@@ -72,15 +72,12 @@ export const NAME_POOLS: Record<NationId, NamePool> = {
   },
 };
 
-// Overseas players, grouped as "Rest of World", with a small mixed name pool.
-const ROW_FIRST = ['Kofi', 'Mateo', 'Ivan', 'Kenji', 'Amadou', 'Thiago', 'Nikola', 'Emeka', 'Sven', 'Diego', 'Yusuf', 'Marek', 'Tomasz', 'Kwame', 'Ali'];
-const ROW_LAST = ['Mensah', 'Novak', 'Okafor', 'Kovač', 'Diallo', 'Haddad', 'Lindqvist', 'Tanaka', 'Popescu', 'Silva', 'Kowalski', 'Bakari', 'Petrov', 'Ramos', 'Yilmaz'];
-
-export function personName(rng: Rng, nation: NationId | 'RoW'): { first: string; last: string } {
-  if (nation === 'RoW') return { first: rng.pick(ROW_FIRST), last: rng.pick(ROW_LAST) };
-  const pool = NAME_POOLS[nation];
-  return { first: rng.pick(pool.first), last: rng.pick(pool.last) };
-}
+// The hand-written pools above were the only source of people's names before
+// the Onomaverse data (see personNames.ts). Their first and last names now serve
+// as the last fallback and to recognise generated names in old saves.
+// Overseas people, grouped as "Rest of World", had this small mixed pool.
+export const LEGACY_ROW_FIRST = ['Kofi', 'Mateo', 'Ivan', 'Kenji', 'Amadou', 'Thiago', 'Nikola', 'Emeka', 'Sven', 'Diego', 'Yusuf', 'Marek', 'Tomasz', 'Kwame', 'Ali'];
+export const LEGACY_ROW_LAST = ['Mensah', 'Novak', 'Okafor', 'Kovač', 'Diallo', 'Haddad', 'Lindqvist', 'Tanaka', 'Popescu', 'Silva', 'Kowalski', 'Bakari', 'Petrov', 'Ramos', 'Yilmaz'];
 
 export function townName(rng: Rng, nation: NationId): string {
   const pool = NAME_POOLS[nation];

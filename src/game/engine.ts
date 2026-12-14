@@ -5,6 +5,8 @@ import {
 import { computeTable, makeFixtures, PRESEASON_WEEKS, tierRule } from './league';
 import { applyMatchToPlayers, prepareSide, simulateMatch, type Side } from './match';
 import { leagueWeeks, NATIONS, promotedCount } from './nations';
+import { migrateNames } from './nameMigration';
+import { nameTaken, worldNames } from './nameRegistry';
 import { createPlayer, fullName, monthlyDevelopment, setExpectations, SQUAD_TEMPLATE } from './players';
 import { lineOf } from './positions';
 import { Rng } from './rng';
@@ -783,7 +785,7 @@ export function beginNextSeason(state: GameState): void {
       if (c.isPlayer) {
         // Keep at least the minimum squad size.
         while (squad.length < SQUAD.minSize) {
-          const p = createPlayer(rng, { id: newId(), clubId: id, nation: state.nation, position: positionToFill(squad, rng), rating: tierQuality - 6 });
+          const p = createPlayer(rng, { id: newId(), clubId: id, nation: state.nation, position: positionToFill(squad, rng), rating: tierQuality - 6 }, nameTaken(state, id));
           state.players[p.id] = p;
           squad.push(p);
         }
@@ -813,7 +815,7 @@ export function beginNextSeason(state: GameState): void {
         const p = createPlayer(rng, {
           id: newId(), clubId: id, nation: state.nation, position: positionToFill(kept, rng),
           rating: tierQuality + rng.normal() * TIER_SPREAD * 0.5 - (young ? 6 : 0), age: young ? rng.int(17, 20) : undefined,
-        });
+        }, nameTaken(state, id));
         state.players[p.id] = p;
         kept.push(p);
       }
@@ -822,7 +824,7 @@ export function beginNextSeason(state: GameState): void {
       const m = state.managers[c.managerId];
       if (m.age > 66) {
         const mid = newId();
-        state.managers[mid] = createManager(rng, mid, state.nation, tierQuality + rng.normal() * 6);
+        state.managers[mid] = createManager(rng, mid, state.nation, tierQuality + rng.normal() * 6, worldNames(state));
         c.managerId = mid;
         delete state.managers[m.id];
       }
@@ -912,7 +914,7 @@ function managerWeek(state: GameState, rng: Rng): void {
       const club = playerClub(state);
       const m = state.managers[club.managerId];
       const caretaker = state.nextId++;
-      state.managers[caretaker] = createManager(rng, caretaker, state.nation, m.quality - 8);
+      state.managers[caretaker] = createManager(rng, caretaker, state.nation, m.quality - 8, worldNames(state));
       state.managers[caretaker].name += ' (caretaker)';
       state.freeManagers.push(m.id);
       club.managerId = caretaker;
@@ -1006,6 +1008,8 @@ export function migrate(state: GameState): GameState {
   state.victory ??= null;
   // Saves from before club events start with none.
   eventsOf(state);
+  // Saves from before the Onomaverse names: give duplicate players new names, once.
+  migrateNames(state);
   return state;
 }
 

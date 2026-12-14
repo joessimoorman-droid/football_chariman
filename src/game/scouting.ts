@@ -1,6 +1,7 @@
 import { TIER_QUALITY } from './config';
 import { NATIONS, NATION_IDS } from './nations';
 import { NAME_POOLS } from './names';
+import { nameTaken } from './nameRegistry';
 import { createPlayer } from './players';
 import { ALL_POSITIONS } from './positions';
 import type { Rng } from './rng';
@@ -138,6 +139,7 @@ function foreignClub(rng: Rng, region: string): string {
 
 /** Top up each foreign region with players at fictional clubs, plus a few free agents at home. */
 export function topUpPools(state: GameState, rng: Rng): void {
+  const taken = nameTaken(state);
   const counts = new Map<string, number>();
   const freeByRegion = new Map<string, number>();
   for (const p of Object.values(state.players)) {
@@ -158,7 +160,7 @@ export function topUpPools(state: GameState, rng: Rng): void {
         region,
         position: rng.pick(ALL_POSITIONS),
         rating: TIER_QUALITY[tier] + strength,
-      });
+      }, taken);
       p.abroadClub = foreignClub(rng, region);
       p.abroadTier = tier;
       state.players[p.id] = p;
@@ -173,7 +175,7 @@ export function topUpPools(state: GameState, rng: Rng): void {
         position: rng.pick(ALL_POSITIONS),
         rating: TIER_QUALITY[rng.int(2, 5)] + strength - 3,
         age: rng.chance(0.5) ? rng.int(28, 34) : undefined,
-      });
+      }, taken);
       p.contractYears = 0;
       p.freeSince = state.season;
       state.players[p.id] = p;
@@ -187,7 +189,7 @@ export function topUpPools(state: GameState, rng: Rng): void {
       position: rng.pick(ALL_POSITIONS),
       rating: TIER_QUALITY[rng.int(2, 5)] + NATIONS[state.nation].strength - 3,
       age: rng.chance(0.5) ? rng.int(28, 34) : undefined,
-    });
+    }, taken);
     p.contractYears = 0;
     p.freeSince = state.season;
     state.players[p.id] = p;
