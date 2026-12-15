@@ -44,6 +44,25 @@ describe('transfers between AI clubs', () => {
     }
   });
 
+  it('AI clubs only create youngsters from their academy; everyone else arrives by transfer', () => {
+    const s = newGame();
+    const before = new Set(Object.keys(s.players).map(Number));
+    finishSeason(s);
+    finishSeason(s);
+    for (const g of s.groups) {
+      for (const id of g.clubIds) {
+        if (s.clubs[id].isPlayer) continue;
+        const squad = Object.values(s.players).filter((p) => p.clubId === id && !p.academy);
+        expect(squad.length).toBeGreaterThanOrEqual(18);
+        for (const p of squad) {
+          if (before.has(p.id) || s.leagueTransfers.some((t) => t.playerId === p.id)) continue;
+          // Created during these two seasons: an academy youngster (17 or 18 on arrival, so 20 at most now).
+          expect(p.age).toBeLessThanOrEqual(20);
+        }
+      }
+    }
+  });
+
   it('a move shows in the player history as a second club', () => {
     const s = newGame();
     const first = s.season;

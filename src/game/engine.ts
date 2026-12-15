@@ -1,4 +1,4 @@
-import { FANS, FINANCE, SQUAD, TIER_QUALITY, TIER_SPREAD, wageFor } from './config';
+import { FANS, FINANCE, SQUAD, TIER_QUALITY, wageFor } from './config';
 import {
   addMoney, closeSeason, closeWeek, defaultTicketPrice, foldSummerIntoLastSeason, formatMoney, expectedAttendance, prizeMoney, seasonTicketHolders, seasonTicketPrice, tvPerWeek,
   formatWage,
@@ -9,9 +9,10 @@ import { applyMatchToPlayers, prepareSide, simulateMatch, type Side } from './ma
 import { leagueWeeks, NATIONS, promotedCount } from './nations';
 import { migrateNames } from './nameMigration';
 import { closeSeasonHistory, noteStints } from './playerHistory';
+import { aiIntakeSize, aiYouthPlayer } from './academy';
 import { aiSummerTransfers, aiTransferWeek, signFreeAgentFor, transferNewsLine } from './aiTransfers';
-import { nameTaken, worldNames } from './nameRegistry';
-import { createPlayer, fullName, monthlyDevelopment, setExpectations, SQUAD_TEMPLATE } from './players';
+import { worldNames } from './nameRegistry';
+import { fullName, monthlyDevelopment, setExpectations, SQUAD_TEMPLATE } from './players';
 import { lineOf, migratePositions } from './positions';
 import { Rng } from './rng';
 import type {
@@ -916,25 +917,23 @@ export function beginNextSeason(state: GameState): void {
       const c = state.clubs[id];
       const squad = idx.get(id) ?? [];
       if (c.isPlayer) {
-        // Keep at least the minimum squad size.
-        while (squad.length < SQUAD.minSize) {
-          const p = createPlayer(rng, { id: newId(), clubId: id, nation: state.nation, position: positionToFill(squad, rng), rating: tierQuality - 6 }, nameTaken(state, id));
-          state.players[p.id] = p;
-          squad.push(p);
-        }
+        // Keep at least the minimum squad size, with youngsters from the academy.
+        while (squad.length < SQUAD.minSize) squad.push(aiYouthPlayer(state, rng, id, positionToFill(squad, rng)));
         setExpectations(squad);
         continue;
       }
-      // AI clubs: replace their weakest players with signings at their new level.
+      // AI clubs: let their weakest players go, bring through their own youngsters,
+      // then fill the squad with free agents. Transfers follow after the summer.
       // Players on loan from you are not theirs to release.
       for (let i = squad.length - 1; i >= 0; i--) if (squad[i].loan) squad.splice(i, 1);
       squad.sort((a, b) => a.rating - b.rating);
-      const replace = Math.max(0, Math.min(5, squad.length - 16));
+      // Only as many as the club can expect to replace: it keeps at least 19.
+      const replace = Math.max(0, Math.min(5, squad.length - (SQUAD.size - 3)));
       for (let i = 0; i < replace; i++) {
         const out = squad[i];
-        if (out.rating < tierQuality - 2 || rng.chance(0.3)) {
-          // Released players join the free agents; the weakest drop out of the game.
-          if (out.rating >= tierQuality - 10 && rng.chance(0.4)) {
+        if (out.rating < tierQuality - 2 || rng.chance(0.15)) {
+          // Released players join the free agents; the very weakest drop out of the game.
+          if (out.rating >= tierQuality - 15) {
             out.clubId = 0;
             out.listed = false;
             out.contractYears = 0;
@@ -943,21 +942,12 @@ export function beginNextSeason(state: GameState): void {
         }
       }
       const kept = squad.filter((p) => state.players[p.id] && p.clubId === id);
+      for (let i = aiIntakeSize(c.academy); i > 0; i--) kept.push(aiYouthPlayer(state, rng, id, positionToFill(kept, rng)));
+      // Free agents fill the gaps; the summer counts as next season. The summer transfers after this top up the rest.
       while (kept.length < SQUAD.size) {
-        // Free agents at the right level get the first chance; the summer counts as next season.
-        const position = positionToFill(kept, rng);
-        const signed = signFreeAgentFor(state, rng, id, position, tierQuality, state.season + 1);
-        if (signed) {
-          kept.push(signed);
-          continue;
-        }
-        const young = rng.chance(0.3);
-        const p = createPlayer(rng, {
-          id: newId(), clubId: id, nation: state.nation, position,
-          rating: tierQuality + rng.normal() * TIER_SPREAD * 0.5 - (young ? 6 : 0), age: young ? rng.int(17, 20) : undefined,
-        }, nameTaken(state, id));
-        state.players[p.id] = p;
-        kept.push(p);
+        const signed = signFreeAgentFor(state, rng, id, positionToFill(kept, rng), tierQuality, state.season + 1);
+        if (!signed) break;
+        kept.push(signed);
       }
       setExpectations(kept);
       // Old managers retire.

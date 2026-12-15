@@ -59,7 +59,9 @@ describe('transfer list and free agents', () => {
     beginNextSeason(s);
     const nowFree = freeAgents(s);
     expect(nowFree.length).toBeGreaterThan(20);
-    expect(nowFree.filter((p) => firstFree.has(p.id)).length).toBe(0);
+    // Nobody left unsigned all season is still around. (One an AI club signed and let go again is a new free agent.)
+    const signedSince = new Set(s.leagueTransfers.map((t) => t.playerId));
+    expect(nowFree.filter((p) => firstFree.has(p.id) && !signedSince.has(p.id)).length).toBe(0);
     const nowListed = transferListed(s);
     expect(nowListed.filter((p) => !firstListed.has(p.id)).length).toBeGreaterThan(10);
   });

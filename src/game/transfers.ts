@@ -1,11 +1,12 @@
+import { aiYouthPlayer } from './academy';
+import { signFreeAgentFor } from './aiTransfers';
 import { DRESSING_ROOM } from './dressingRoom';
 import { clubWageFor, difficultyOf, RENEWAL, roundNice, SQUAD, TIER_QUALITY, wageFor } from './config';
 import { addMoney, formatMoney } from './finance';
 import { PRESEASON_WEEKS } from './league';
 import { stillInContinental } from './offseason';
 import { leagueWeeks, NATIONS } from './nations';
-import { nameTaken } from './nameRegistry';
-import { createPlayer, fullName, setExpectations } from './players';
+import { fullName, setExpectations } from './players';
 import { FORMATIONS, lineOf } from './positions';
 import type { Rng } from './rng';
 import { clubLabel, regionName, ROW } from './scouting';
@@ -290,9 +291,9 @@ function news(state: GameState, title: string, body: string, tone: 'good' | 'bad
 export function refillClub(state: GameState, rng: Rng, clubId: number, position: Position): void {
   const squad = Object.values(state.players).filter((p) => p.clubId === clubId && !p.academy);
   if (squad.length >= 18) return;
+  // A free agent if there is one at a fitting level, otherwise a youngster from the club's academy.
   const tier = state.groups.find((g) => g.clubIds.includes(clubId))?.tier ?? 5;
-  const p = createPlayer(rng, { id: state.nextId++, clubId, nation: state.nation, position, rating: TIER_QUALITY[tier] + NATIONS[state.nation].strength - 2 }, nameTaken(state, clubId));
-  state.players[p.id] = p;
+  const p = signFreeAgentFor(state, rng, clubId, position, TIER_QUALITY[tier] + NATIONS[state.nation].strength, transferSeason(state), state.phase === 'seasonEnd' ? 0 : state.week) ?? aiYouthPlayer(state, rng, clubId, position);
   setExpectations([...squad, p]);
 }
 

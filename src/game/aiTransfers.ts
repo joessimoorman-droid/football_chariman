@@ -1,6 +1,8 @@
 import { SQUAD, TIER_QUALITY, wageFor } from './config';
 import { NATIONS } from './nations';
-import { fullName, setExpectations } from './players';
+import { aiYouthPlayer } from './academy';
+import { fullName, setExpectations, SQUAD_TEMPLATE } from './players';
+import { lineOf } from './positions';
 import type { Rng } from './rng';
 import { playerValue, refillClub, SUMMER_WINDOW_WEEKS, winterStart, WINTER_WINDOW_WEEKS } from './transfers';
 import type { GameState, LeagueTransfer, Player, Position } from './types';
@@ -17,8 +19,6 @@ import type { GameState, LeagueTransfer, Player, Position } from './types';
 const WEEKLY_CHANCE = 0.06;
 /** Chance an AI club makes a move in the summer batch. */
 const SUMMER_CHANCE = 0.5;
-/** Chance an AI club fills a gap in its squad with a free agent rather than a new player. */
-export const FREE_AGENT_FILL_CHANCE = 0.6;
 /** The feed keeps this season's moves and last season's. */
 const FEED_SEASONS = 2;
 
@@ -96,7 +96,9 @@ function shop(state: GameState, rng: Rng, clubId: number, tierOf: Map<number, nu
   if (!weak.length) return null;
   const pos: Position = rng.pick(weak).positions[0];
   const atPos = squad.filter((p) => p.positions[0] === pos && !p.loan);
-  const floor = Math.max(Math.min(...atPos.map((p) => p.rating)) + 2, q - 5);
+  // A club short of a full squad takes anyone decent; otherwise it wants an upgrade.
+  const short = squad.length < SQUAD.size;
+  const floor = short ? q - 8 : Math.max(Math.min(...atPos.map((p) => p.rating)) + 2, q - 5);
   const ceil = q + 6;
 
   // Nobody moves twice in one season.
@@ -165,6 +167,10 @@ function runMarket(state: GameState, rng: Rng, chance: number, season: number, w
   const moved = new Set<number>();
   for (const id of rng.shuffle([...squads.keys()])) {
     if (rng.chance(chance)) shop(state, rng, id, tierOf, squads, free, moved, season, week);
+    // In the summer, clubs short of a full squad keep shopping.
+    if (chance === SUMMER_CHANCE) {
+      for (let i = 0; i < 4 && (squads.get(id)?.length ?? 0) < SQUAD.size; i++) if (!shop(state, rng, id, tierOf, squads, free, moved, season, week)) break;
+    }
   }
   return (state.leagueTransfers ?? []).filter((t) => !before.has(t));
 }
@@ -175,23 +181,50 @@ export function aiTransferWeek(state: GameState, rng: Rng): LeagueTransfer[] {
   return runMarket(state, rng, WEEKLY_CHANCE, state.season, state.week);
 }
 
-/** The summer's moves between AI clubs, at the start of a new season. */
+/**
+ * The summer's moves between AI clubs, at the start of a new season. Clubs
+ * still short of a playable squad afterwards bring through extra youngsters.
+ */
 export function aiSummerTransfers(state: GameState, rng: Rng): LeagueTransfer[] {
-  return runMarket(state, rng, SUMMER_CHANCE, state.season, 0);
+  const moves = runMarket(state, rng, SUMMER_CHANCE, state.season, 0);
+  const counts = new Map<number, Player[]>();
+  for (const p of Object.values(state.players)) if (p.clubId > 0 && !p.academy) (counts.get(p.clubId) ?? counts.set(p.clubId, []).get(p.clubId)!).push(p);
+  for (const g of state.groups) {
+    for (const id of g.clubIds) {
+      if (state.clubs[id].isPlayer) continue;
+      const squad = counts.get(id) ?? [];
+      if (squad.length >= SQUAD.minSize) continue;
+      while (squad.length < SQUAD.minSize) squad.push(aiYouthPlayer(state, rng, id, neededPosition(squad, rng)));
+      setExpectations(squad);
+    }
+  }
+  return moves;
+}
+
+const LINE_TARGET: Record<string, number> = { GK: 2, DEF: 8, MID: 7, ATT: 5 };
+
+/** A position in the line a squad is shortest of. */
+function neededPosition(squad: Player[], rng: Rng): Position {
+  const counts: Record<string, number> = { GK: 0, DEF: 0, MID: 0, ATT: 0 };
+  for (const p of squad) counts[lineOf(p.positions[0])]++;
+  const line = Object.keys(LINE_TARGET).sort((a, b) => counts[a] / LINE_TARGET[a] - counts[b] / LINE_TARGET[b])[0];
+  return rng.pick(SQUAD_TEMPLATE.filter((p) => lineOf(p) === line));
 }
 
 /**
- * A free agent for an AI club to sign instead of creating a new player, or
- * null. Called while squads are topped up over the summer.
+ * Signs a home free agent for an AI club's gap at this position (or another
+ * in the same line), or returns null when nobody fits. Prefers the best
+ * player the club can get at its level.
  */
-export function signFreeAgentFor(state: GameState, rng: Rng, clubId: number, pos: Position, quality: number, season: number): Player | null {
-  if (!rng.chance(FREE_AGENT_FILL_CHANCE)) return null;
-  const options = Object.values(state.players).filter(
-    (p) => p.clubId === 0 && p.movedSeason !== season && !p.abroadClub && !p.academy && p.region === state.nation && p.positions[0] === pos && p.age <= 33 && Math.abs(p.rating - quality) <= 5,
-  );
+export function signFreeAgentFor(state: GameState, rng: Rng, clubId: number, pos: Position, quality: number, season: number, week = 0): Player | null {
+  const ok = (p: Player) => p.clubId === 0 && p.movedSeason !== season && !p.abroadClub && !p.academy && p.region === state.nation && p.age <= 33 && p.rating >= quality - 8 && p.rating <= quality + 5;
+  const all = Object.values(state.players).filter(ok);
+  let options = all.filter((p) => p.positions[0] === pos);
+  if (!options.length) options = all.filter((p) => lineOf(p.positions[0]) === lineOf(pos));
   if (!options.length) return null;
-  const p = rng.pick(options);
-  completeMove(state, rng, p, clubId, 0, season, 0);
+  options.sort((a, b) => b.rating - a.rating);
+  const p = rng.pick(options.slice(0, 3));
+  completeMove(state, rng, p, clubId, 0, season, week);
   return p;
 }
 
