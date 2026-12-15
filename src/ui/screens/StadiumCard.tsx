@@ -108,7 +108,7 @@ export function StadiumCard({ g, update }: ScreenProps) {
                     </div>
                   </div>
                   <button className="btn small primary" disabled={!!o.blocked || !afford} onClick={() => (wouldCloseGround(g, o) ? setConfirm(o) : build(o))}>
-                    {afford ? 'Build' : 'Too dear'}
+                    {afford ? 'Build' : 'Too expensive'}
                   </button>
                 </div>
               );
