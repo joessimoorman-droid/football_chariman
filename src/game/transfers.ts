@@ -1,5 +1,5 @@
 import { DRESSING_ROOM } from './dressingRoom';
-import { clubWageFor, difficultyOf, roundNice, SQUAD, TIER_QUALITY, wageFor } from './config';
+import { clubWageFor, difficultyOf, RENEWAL, roundNice, SQUAD, TIER_QUALITY, wageFor } from './config';
 import { addMoney, formatMoney } from './finance';
 import { PRESEASON_WEEKS } from './league';
 import { leagueWeeks, NATIONS } from './nations';
@@ -117,9 +117,24 @@ export function wageDemand(state: GameState, p: Player, renewal = false): number
     w *= 1 + drop * 0.15;
     w = Math.max(w, p.wage * 1.05);
   } else {
-    w = Math.max(w, p.wage);
+    w = Math.max(renewalDemand(state, p, w), p.wage);
   }
   return roundNice(w);
+}
+
+/**
+ * A new contract builds on the current one: a player asks to close part of
+ * the gap to his market wage, at most a few times what he earns now. A player
+ * better than your best-paid player wants a little more than that player.
+ */
+function renewalDemand(state: GameState, p: Player, market: number): number {
+  if (market <= p.wage) return market;
+  let w = Math.min(p.wage + (market - p.wage) * RENEWAL.gapShare, p.wage * RENEWAL.maxRaise);
+  const topEarner = Object.values(state.players)
+    .filter((x) => x.id !== p.id && x.clubId === p.clubId && !x.academy && x.rating <= p.rating)
+    .reduce((top, x) => Math.max(top, x.wage), 0);
+  w = Math.max(w, Math.min(market, topEarner * RENEWAL.overTopEarner));
+  return w;
 }
 
 export function preferredYears(p: Player): number {

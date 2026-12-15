@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { DIFFICULTY, SETUP } from '../config';
-import { startSeason } from '../engine';
+import { fanbaseChange, startSeason } from '../engine';
 import { answerEvent, bigMoveChance, eventsOf, rejectIncomingBid } from '../events';
 import { wageDemand, windowOpen } from '../transfers';
 import { createWorld, fitToBudget, PRESETS, sliderTotal } from '../worldgen';
@@ -91,5 +91,60 @@ describe('difficulty', () => {
         expect(p.morale).toBe(70 - 28);
       }
     }
+  });
+});
+
+describe('contract renewals', () => {
+  it('builds on the current wage instead of jumping to the market rate', () => {
+    const s = newGame('Normal');
+    const squad = Object.values(s.players).filter((x) => x.clubId === s.playerClubId && !x.academy);
+    for (const x of squad) x.wage = 500;
+    const p = squad[0];
+    p.rating = 84;
+    p.wage = 800;
+    const ask = wageDemand(s, p, true);
+    expect(ask).toBeLessThanOrEqual(2400);
+    expect(ask).toBeGreaterThan(800);
+  });
+
+  it('asks for about 20% more than a lower-rated teammate who earns more', () => {
+    const s = newGame('Normal');
+    const squad = Object.values(s.players).filter((x) => x.clubId === s.playerClubId && !x.academy);
+    for (const x of squad) x.wage = 500;
+    const [star, other] = squad;
+    star.rating = 85;
+    star.wage = 1000;
+    star.personality = 'Team player';
+    other.rating = 80;
+    other.wage = 10_000;
+    expect(wageDemand(s, star, true)).toBe(12_000);
+    // A better-paid teammate who is also better rated does not count.
+    other.rating = 88;
+    expect(wageDemand(s, star, true)).toBe(3000);
+  });
+});
+
+describe('fan growth', () => {
+  it('rewards beating bigger clubs and punishes losing to smaller ones', () => {
+    expect(fanbaseChange(3500, 18_000, 1, 0)).toBeGreaterThan(fanbaseChange(3500, 3500, 1, 0));
+    expect(fanbaseChange(3500, 3500, 1, 0)).toBeGreaterThan(fanbaseChange(18_000, 3500, 1, 0));
+    expect(fanbaseChange(18_000, 3500, 0, 1)).toBeLessThan(fanbaseChange(3500, 18_000, 0, 1));
+    expect(fanbaseChange(3500, 18_000, 1, 1)).toBeGreaterThan(1);
+    expect(fanbaseChange(18_000, 3500, 1, 1)).toBeLessThan(1);
+    expect(fanbaseChange(5000, 5000, 1, 1)).toBe(1);
+  });
+
+  it('pulls a small club in a big league towards the league average', () => {
+    let fans = 3500;
+    for (let season = 0; season < 3; season++) {
+      // Win, draw and lose a third each against an 18k-fan league.
+      for (let i = 0; i < 15; i++) {
+        fans *= fanbaseChange(fans, 18_000, 1, 0);
+        fans *= fanbaseChange(fans, 18_000, 1, 1);
+        fans *= fanbaseChange(fans, 18_000, 0, 1);
+      }
+    }
+    expect(fans).toBeGreaterThan(8000);
+    expect(fans).toBeLessThan(18_000);
   });
 });

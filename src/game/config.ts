@@ -80,6 +80,30 @@ export const FINANCE = {
   promotionBonus: [0, 0, 8_000_000, 1_200_000, 250_000, 60_000],
 };
 
+/** How results grow or shrink a fanbase (see fanbaseChange in engine.ts). */
+export const FANS = {
+  /** Share of the fanbase won by a win, or lost by a defeat, against a club with as many fans. */
+  perResult: 0.006,
+  /** How strongly the opponent's size changes that: (their fans / ours) to this power. */
+  sizePower: 1,
+  /** The size ratio counts only within this range, so one match never swings too far. */
+  minRatio: 0.2,
+  maxRatio: 5,
+  /** A draw moves the fanbase by this share of the difference between a win and a defeat. */
+  drawShare: 0.3,
+  minFanbase: 200,
+};
+
+/** How a player's wage demand on a new contract builds on what he earns now (see wageDemand in transfers.ts). */
+export const RENEWAL = {
+  /** Share of the gap between his current wage and his market wage he asks to close. */
+  gapShare: 0.4,
+  /** Never more than this multiple of his current wage... */
+  maxRaise: 3,
+  /** ...unless he is better than your best-paid player: then he wants this much more than him (never above his market wage). */
+  overTopEarner: 1.2,
+};
+
 /** Weekly wage for a player of a given rating. */
 export function wageFor(rating: number): number {
   const raw = 40 * Math.pow(1.13, rating - 30);

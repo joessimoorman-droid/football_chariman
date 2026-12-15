@@ -573,8 +573,10 @@ function playMatch(
   trackLoanMatch(state, r);
   played.add(homeId);
   played.add(awayId);
-  if (state.clubs[homeId]) updateClubAfterMatch(state.clubs[homeId], r.homeGoals, r.awayGoals);
-  if (state.clubs[awayId]) updateClubAfterMatch(state.clubs[awayId], r.awayGoals, r.homeGoals);
+  const homeFans = home.fanbase;
+  const awayFans = away.fanbase;
+  if (state.clubs[homeId]) updateClubAfterMatch(state.clubs[homeId], r.homeGoals, r.awayGoals, awayFans);
+  if (state.clubs[awayId]) updateClubAfterMatch(state.clubs[awayId], r.awayGoals, r.homeGoals, homeFans);
   const club = state.clubs[state.playerClubId];
   if (home.isPlayer || away.isPlayer) {
     for (const e of r.events) {
