@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { academyOf, academyPlaces, firstTeamOf, promoteToFirstTeam, youthIntake } from '../academy';
 import { beginNextSeason, playerClub, playWeek, refuseResignation, resign, startSeason } from '../engine';
-import { appointManager, buyoutFee, managerMarket, managerWageDemand } from '../managers';
+import { appointManager, buyoutFee, isCaretaker, managerMarket, managerWageDemand } from '../managers';
 import { acceptSponsor, loanLimit, payOffLoan, sponsorIncome, takeLoan } from '../money';
 import { Rng } from '../rng';
 import { fullCapacity, projectOptions, stadiumCapacity, startProject, wouldCloseGround } from '../stadium';
@@ -128,6 +128,20 @@ describe('managers', () => {
     expect(appointManager(s, target.manager.id, managerWageDemand(s, target.manager), 3)).toBeNull();
     expect(owner.managerId).not.toBe(target.manager.id);
     expect(playerClub(s).finances.balance).toBeLessThanOrEqual(balance - buyoutFee(target.manager));
+  });
+
+  it('replaces a caretaker without paying off a contract', () => {
+    const s = newGame();
+    const current = s.managers[playerClub(s).managerId];
+    current.name += ' (caretaker)';
+    expect(isCaretaker(current)).toBe(true);
+    const free = managerMarket(s).find((x) => !x.clubName && !x.refuses)!;
+    const wage = managerWageDemand(s, free.manager);
+    playerClub(s).finances.balance = 0;
+    expect(appointManager(s, free.manager.id, wage, 2)).toBeNull();
+    expect(playerClub(s).finances.balance).toBe(0);
+    expect(playerClub(s).managerId).toBe(free.manager.id);
+    expect(s.freeManagers).not.toContain(current.id);
   });
 });
 
