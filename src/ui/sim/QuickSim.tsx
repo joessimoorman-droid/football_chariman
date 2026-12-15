@@ -22,7 +22,7 @@ export function QuickSim({ g, update, onClose }: { g: GameState; update: () => v
   const [deadlineAsk, setDeadlineAsk] = useState(false);
   const running = !stop && !userStopped;
   // The chairman already dealt with what stopped the sim (answered the decision, read the news…).
-  const handled = !!stop && !simStop(g);
+  const handled = !!stop && stop.kind !== 'leagueOver' && !simStop(g);
   const resume = () => {
     setStop(null);
     setUserStopped(false);
@@ -39,7 +39,10 @@ export function QuickSim({ g, update, onClose }: { g: GameState; update: () => v
           if (s.kind === 'deadlineDue') setDeadlineAsk(true);
           return;
         }
+        const wasSeason = g.phase === 'season';
         const row = simWeek(g);
+        // Pause once at the end of the league, so the season's outcome isn't skipped past.
+        if (wasSeason && g.phase === 'seasonEnd') setStop({ kind: 'leagueOver' });
         update();
         setRows((r) => [...r, row]);
       },
@@ -67,8 +70,10 @@ export function QuickSim({ g, update, onClose }: { g: GameState; update: () => v
               <button className="sim-head" onClick={() => setOpen(open === i ? null : i)} aria-expanded={open === i}>
                 <span className="sim-wk">Wk {r.week}</span>
                 <span className="sim-games">
-                  {r.cup && <Line g={g} m={r.cup.result} tag="Cup" />}
-                  {r.league ? <Line g={g} m={r.league} /> : !r.cup && <span className="muted">No match</span>}
+                  {r.cups.map((c, j) => (
+                    <Line key={j} g={g} m={c.result} tag={cupTag(c.label)} />
+                  ))}
+                  {r.league ? <Line g={g} m={r.league} /> : !r.cups.length && <span className="muted">No match</span>}
                 </span>
                 <span className="sim-pos">{r.position ? ordinal(r.position) : '–'}</span>
               </button>
@@ -103,7 +108,7 @@ export function QuickSim({ g, update, onClose }: { g: GameState; update: () => v
               </>
             ) : (
               <>
-                {!stop && (
+                {(!stop || stop.kind === 'leagueOver') && (
                   <button className="btn big" onClick={resume}>
                     ▶ Resume
                   </button>
@@ -135,6 +140,12 @@ export function QuickSim({ g, update, onClose }: { g: GameState; update: () => v
       )}
     </>
   );
+}
+
+function cupTag(label: string): string {
+  if (label.includes('playoff')) return 'PO';
+  if (label.startsWith('Continental')) return 'CCC';
+  return 'Cup';
 }
 
 function Line({ g, m, tag }: { g: GameState; m: MatchResult; tag?: string }) {

@@ -1,12 +1,14 @@
 import { useEffect, useState } from 'react';
 import {
-  boardMood, nextPlayerFixture, objectiveLabel, ordinal, playerClub, playerFixtureThisWeek, playerGroup, playMidweek, playWeek, refuseResignation, resign,
-  type WeekReport,
+  boardMood, nextPlayerFixture, objectiveLabel, offseasonMatchesLeft, offseasonMatchNow, ordinal, playerClub, playerFixtureThisWeek, playerGroup, playMidweek,
+  playOffseasonMatch, playOffseasonWeek, playWeek, refuseResignation, resign, type WeekReport,
 } from '../../game/engine';
 import {
-  anyClub, continentalMatchesFor, continentalMatchNow, countryName, cupMatchesFor, cupMatchThisWeek, cupStatus, isForeign, nationOf, nextCupMatch, playContinentalStep,
+  anyClub, continentalMatchesFor, countryName, cupMatchesFor, cupMatchThisWeek, cupStatus, isForeign, nationOf, nextCupMatch,
   type CupMatch,
 } from '../../game/cups';
+import { OFFSEASON_WEEKS, offseasonOver, offWeek } from '../../game/offseason';
+import { playoffMatchesFor } from '../../game/playoffs';
 import { Flag } from '../Flag';
 import { computeTable } from '../../game/league';
 import type { Fixture } from '../../game/types';
@@ -29,7 +31,7 @@ import { QuickSim } from '../sim/QuickSim';
 export function HomeScreen({ g, update, goTo, onBusy }: ScreenProps & { goTo: (t: Tab) => void; onBusy?: (busy: boolean) => void }) {
   const [flow, setFlow] = useState<Fixture | null>(null);
   const [cupFlow, setCupFlow] = useState<CupMatch | null>(null);
-  const [quietWeek, setQuietWeek] = useState<WeekReport | null>(null);
+  const [quietWeek, setQuietWeek] = useState<(WeekReport & { offseason: boolean }) | null>(null);
   const [sim, setSim] = useState(false);
   const [deadlineAsk, setDeadlineAsk] = useState(false);
   // Pop-ups wait while a match is on screen.
@@ -48,10 +50,20 @@ export function HomeScreen({ g, update, goTo, onBusy }: ScreenProps & { goTo: (t
   const preseason = g.week < 2;
   const cupNow = g.phase === 'season' ? cupMatchThisWeek(g) : undefined;
   const cupNext = g.phase === 'season' ? nextCupMatch(g) : undefined;
-  const ccNow = continentalMatchNow(g);
+  const offNow = offseasonMatchNow(g);
+  const offseason = g.phase === 'seasonEnd';
 
   const onContinue = () => {
-    if (g.phase === 'seasonEnd' || deadline) return;
+    if (deadline) return;
+    if (offseason) {
+      if (offNow) setCupFlow(offNow);
+      else if (!offseasonOver(g)) {
+        const report = playOffseasonWeek(g);
+        update();
+        setQuietWeek({ ...report, offseason: true });
+      }
+      return;
+    }
     if (deadlineDayDue(g)) {
       setDeadlineAsk(true);
       return;
@@ -66,7 +78,7 @@ export function HomeScreen({ g, update, goTo, onBusy }: ScreenProps & { goTo: (t
     }
     const report = playWeek(g);
     update();
-    setQuietWeek(report);
+    setQuietWeek({ ...report, offseason: false });
   };
 
   const opponentId = next ? (next.home === club.id ? next.away : next.home) : undefined;
@@ -77,13 +89,18 @@ export function HomeScreen({ g, update, goTo, onBusy }: ScreenProps & { goTo: (t
   return (
     <div className="stack home-grid">
       <div className="home-main">
-        {ccNow && <CupMatchCard g={g} m={ccNow} />}
-        {ccNow && (
-          <button className="btn primary big continue" onClick={() => setCupFlow(ccNow)}>
-            Continue to continental match ▸
-          </button>
+        {offNow && <CupMatchCard g={g} m={offNow} />}
+        {offseason && !offseasonOver(g) && !g.resignRequest && !g.events?.pending && (
+          <div className="continue-row">
+            <button className="btn primary big continue" onClick={() => onContinue()}>
+              {offNow ? `Continue to ${offNow.competition === 'playoff' ? 'playoff' : 'continental'} match ▸` : 'Continue to next week ▸'}
+            </button>
+            <button className="btn big quick-sim-btn" onClick={() => setSim(true)} title="Play week after week until something needs you">
+              Quick sim ▸▸
+            </button>
+          </div>
         )}
-        {g.phase === 'seasonEnd' && <SeasonEnd g={g} update={update} blocked={!!ccNow} />}
+        {offseason && <SeasonEnd g={g} update={update} blocked={offseasonMatchesLeft(g)} />}
 
         {cupNow && <CupMatchCard g={g} m={cupNow} />}
 
@@ -263,9 +280,11 @@ export function HomeScreen({ g, update, goTo, onBusy }: ScreenProps & { goTo: (t
           cup={{
             label: cupFlow.label,
             neutral: cupFlow.neutral,
-            play: () => (cupFlow.competition === 'continental' ? playContinentalStep(g) : playMidweek(g)),
+            play: () => (cupFlow.competition === 'cup' ? playMidweek(g) : playOffseasonMatch(g)),
             note: () =>
-              (cupFlow.competition === 'continental' ? continentalMatchesFor(g) : cupMatchesFor(g)).find((m) => m.week === cupFlow.week && m.home === cupFlow.home && m.played)?.note,
+              (cupFlow.competition === 'continental' ? continentalMatchesFor(g) : cupFlow.competition === 'playoff' ? playoffMatchesFor(g) : cupMatchesFor(g)).find(
+                (m) => m.week === cupFlow.week && m.home === cupFlow.home && m.played,
+              )?.note,
           }}
           onDone={() => {
             setCupFlow(null);
@@ -279,10 +298,16 @@ export function HomeScreen({ g, update, goTo, onBusy }: ScreenProps & { goTo: (t
       {quietWeek && (
         <Sheet title={quietWeek.groupResults.length ? `Week ${g.week} results` : `Week ${g.week}`} onClose={() => setQuietWeek(null)}>
           {quietWeek.groupResults.length === 0 ? (
-            <p className="muted">{g.week <= 2 ? 'Pre-season training. The players are getting fit for the league.' : 'No league match for your club this week.'}</p>
+            <p className="muted">
+              {quietWeek.offseason
+                ? 'Off-season. No match for your club this week, but scouting and building work carry on.'
+                : g.week <= 2
+                  ? 'Pre-season training. The players are getting fit for the league.'
+                  : 'No league match for your club this week.'}
+            </p>
           ) : (
             <>
-              <p className="muted">No match for {club.shortName} this week. Around the league:</p>
+              <p className="muted">No match for {club.shortName} this week. {quietWeek.offseason ? 'In the playoffs and the continental cup:' : 'Around the league:'}</p>
               <ResultsList g={g} results={quietWeek.groupResults} />
             </>
           )}
@@ -314,10 +339,13 @@ function SeasonProgress({ g, onWindow }: { g: GameState; onWindow: () => void })
   const played = ours.filter((f) => f.played).length;
   const ended = g.phase === 'seasonEnd';
   const total = g.seasonWeeks || 1;
-  const pct = ended ? 100 : (g.week / total) * 100;
+  const off = Math.min(offWeek(g), OFFSEASON_WEEKS);
+  const pct = ended ? (off / OFFSEASON_WEEKS) * 100 : (g.week / total) * 100;
   const w = windowStatus(g);
   const label = ended
-    ? `Season ${g.season}/${String(g.season + 1).slice(2)} is over`
+    ? off >= OFFSEASON_WEEKS
+      ? 'The off-season is over'
+      : `Off-season, week ${off + 1} of ${OFFSEASON_WEEKS}`
     : g.week < PRESEASON_WEEKS
       ? `Pre-season, week ${g.week + 1} of ${total}`
       : `Week ${g.week + 1} of ${total}`;
@@ -328,7 +356,7 @@ function SeasonProgress({ g, onWindow }: { g: GameState; onWindow: () => void })
         <span className={`window-badge ${w.open ? 'open' : 'closed'}`}>{w.open ? 'Window open' : 'Window closed'}</span>
       </div>
       <div className="season-track" aria-label={`${Math.round(pct)}% of the season played`}>
-        {w.ranges.map(([a, b]) => (
+        {!ended && w.ranges.map(([a, b]) => (
           <div key={a} className="window" style={{ left: `${(a / total) * 100}%`, width: `${((b - a) / total) * 100}%` }} />
         ))}
         <div className="done" style={{ width: `${pct}%` }} />
@@ -350,7 +378,7 @@ function CupMatchCard({ g, m }: { g: GameState; m: CupMatch }) {
   const opp = anyClub(g, oppId);
   return (
     <Card className="next-match cup-match" style={{ background: 'var(--kit1)', color: 'var(--kit1-text)' }}>
-      <div className="next-label">{m.competition === 'continental' ? `After the season · ${m.when}` : 'This week · midweek cup tie'}</div>
+      <div className="next-label">{m.competition === 'cup' ? 'This week · midweek cup tie' : m.competition === 'playoff' ? m.when : `Off-season · ${m.when}`}</div>
       <div className="next-comp">{m.label}</div>
       <div className="next-teams">
         <ClubLink g={g} id={m.home} className="next-team">

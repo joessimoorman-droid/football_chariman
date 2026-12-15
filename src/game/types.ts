@@ -295,6 +295,8 @@ export interface SeasonSummary {
   movements: string[];
   /** How the club did in the cups this season. */
   cupNotes?: string[];
+  /** The club is in the off-season playoffs, so its outcome is not settled yet. */
+  playoffPending?: boolean;
 }
 
 export type MoneyStyle = 'short' | 'full';
@@ -562,6 +564,8 @@ export interface GameState {
   cup?: Cup | null;
   /** The latest Continental Champions Cup: played after the season it follows, then kept to look back on. */
   continental?: ContinentalCup | null;
+  /** The promotion and relegation playoffs, played in the off-season. Null or missing once settled (and in saves from before they were played week by week). */
+  playoffs?: Playoffs | null;
   /** Set when the club wins the Continental Champions Cup, the game's win condition. */
   victory?: Victory | null;
   /** season*100+week whose midweek cup ties have been played on their own, so the weekend keeps their money in last week's figures. */
@@ -712,3 +716,42 @@ export interface Victory {
 }
 
 export type ObjectiveLevel = 0 | 1 | 2 | 3 | 4; // avoid relegation .. promotion
+
+/** One promotion playoff bracket: knockout rounds drawn one at a time, played in the off-season. */
+export interface PlayoffBracket {
+  tier: number;
+  /** Entrants, best seed first. */
+  seeds: number[];
+  legs: 1 | 2;
+  finalLegs: 1 | 2;
+  /** Rounds drawn so far; ties use off-season weeks (0-based). */
+  rounds: CupRound[];
+  winner?: number;
+}
+
+/** A playoff between a club of the tier above and one from this tier, for one place in the higher league. */
+export interface PlayoffSwap {
+  /** The lower tier. */
+  tier: number;
+  defender: number;
+  /** Missing until the lower tier's playoff has a winner. */
+  challenger?: number;
+  /** Index of the bracket whose winner challenges, when the challenger is not a fixed league position. */
+  fromBracket?: number;
+  legs: 1 | 2;
+  round?: CupRound;
+}
+
+export interface Playoffs {
+  /** The league season they decide. */
+  season: number;
+  brackets: PlayoffBracket[];
+  swaps: PlayoffSwap[];
+  /** Clubs going up and down so far, per tier (index tier - 1). */
+  promoted: number[][];
+  relegated: number[][];
+  /** Result lines per tier. */
+  notes: Record<number, string[]>;
+  /** Everything is played and next season's leagues are worked out. */
+  settled: boolean;
+}

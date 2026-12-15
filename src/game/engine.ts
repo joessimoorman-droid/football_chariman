@@ -14,7 +14,7 @@ import { createPlayer, fullName, monthlyDevelopment, setExpectations, SQUAD_TEMP
 import { lineOf, migratePositions } from './positions';
 import { Rng } from './rng';
 import type {
-  Club, Fixture, GameState, LeagueGroup, MatchResult, NewsItem, ObjectiveLevel, Player, Position, SeasonSummary, TableRow,
+  Club, Fixture, GameState, LeagueGroup, MatchResult, NewsItem, ObjectiveLevel, Player, Playoffs, Position, TableRow,
 } from './types';
 import { createManager, initTransferSystems } from './worldgen';
 import { scoutingWeek, regionCost, topUpPools } from './scouting';
@@ -23,7 +23,12 @@ import { askingPrice, EMBARGO_AFTER_WEEKS, SUMMER_WINDOW_WEEKS, windowStatus, re
 import { lastWindowWeek } from './deadline';
 import { bondsOf, dressingRoomOf, dressingRoomWeek } from './dressingRoom';
 import { academySeasonStart, intakeWeek, youthIntake } from './academy';
-import { anyClub, cupSeasonNotes, finishContinental, migrateCups, playCupTies, setupCups, startContinental } from './cups';
+import {
+  anyClub, continentalMatchNow, continentalRunning, cupSeasonNotes, finishContinental, migrateCups, playContinentalUpTo, playContinentalWeek, playCupTies, setupCups,
+  startContinental, CONTINENTAL_STEPS, type CupMatch,
+} from './cups';
+import { continentalStepWeek, OFFSEASON_WEEKS, offseasonOver, offWeek } from './offseason';
+import { inPlayoffs, playoffMatchesFor, playoffNotesFor, playoffsDone, playPlayoffWeek, startPlayoffs, stillInPlayoffs } from './playoffs';
 import { endLoan, loanWageBill, nonLeagueWeek, playingClubId, returnFinishedLoans, trackLoanMatch, trainingFor } from './loanOut';
 import {
   adjustRelation, aiManagerChanges, maybePoach, relationFactor, topUpFreeManagers,
@@ -419,8 +424,9 @@ function weeklyFinances(state: GameState, club: Club, tier: number): void {
   club.fanMood += (55 - club.fanMood) * 0.04;
 }
 
-function weeklyPlayerUpkeep(state: GameState, idx: Map<number, Player[]>, rng: Rng): void {
-  const monthly = state.week > 0 && state.week % 4 === 0;
+/** Recovery, morale and (once a month in the season) development. The off-season has no development or playing-time grumbles. */
+function weeklyPlayerUpkeep(state: GameState, idx: Map<number, Player[]>, rng: Rng, offseason = false): void {
+  const monthly = !offseason && state.week > 0 && state.week % 4 === 0;
   const club = playerClub(state);
   const improvements: string[] = [];
   for (const p of Object.values(state.players)) {
@@ -443,6 +449,7 @@ function weeklyPlayerUpkeep(state: GameState, idx: Map<number, Player[]>, rng: R
     addNews(state, 'Training report', `Players improving this month: ${improvements.slice(0, 5).join(', ')}.`, 'good');
   }
   // Chemistry-related morale: unhappy squad players lose morale slowly.
+  if (offseason) return;
   for (const squad of idx.values()) {
     for (const p of squad) {
       if (p.recentStarts < 0.5 && p.expectedPlaytime > 0.6) p.morale = Math.max(5, p.morale - 1.5);
@@ -483,100 +490,49 @@ export function reportPlayerMatch(state: GameState, m: MatchResult, competition?
 
 // ---------- season end ----------
 
-interface TierOutcome {
-  tables: TableRow[][];
-  promoted: number[];
-  relegated: number[];
-}
-
-/** One-off or two-legged tie decided by a quick simulation (penalties if level). */
-function playTie(state: GameState, rng: Rng, idx: Map<number, Player[]>, higherSeed: number, lowerSeed: number, legs: 1 | 2, neutral: boolean): { winner: number; text: string } {
-  const side = (id: number) => sideFor(state, id, idx.get(id) ?? []);
-  const meta = { fixtureId: 0, groupId: 'playoff', week: state.week, attendance: 0 };
-  const name = (id: number) => state.clubs[id].shortName;
-  if (legs === 1) {
-    const r = simulateMatch(rng, state.players, side(higherSeed), side(lowerSeed), { ...meta, neutral });
-    let winner = r.homeGoals > r.awayGoals ? higherSeed : r.awayGoals > r.homeGoals ? lowerSeed : 0;
-    let pens = '';
-    if (!winner) {
-      winner = rng.chance(0.5) ? higherSeed : lowerSeed;
-      pens = ` (${name(winner)} win on penalties)`;
-    }
-    return { winner, text: `${name(higherSeed)} ${r.homeGoals}-${r.awayGoals} ${name(lowerSeed)}${pens}` };
-  }
-  const first = simulateMatch(rng, state.players, side(lowerSeed), side(higherSeed), meta);
-  const second = simulateMatch(rng, state.players, side(higherSeed), side(lowerSeed), meta);
-  const aggHigh = first.awayGoals + second.homeGoals;
-  const aggLow = first.homeGoals + second.awayGoals;
-  let winner = aggHigh > aggLow ? higherSeed : aggLow > aggHigh ? lowerSeed : 0;
-  let pens = '';
-  if (!winner) {
-    winner = rng.chance(0.5) ? higherSeed : lowerSeed;
-    pens = `, ${name(winner)} win on penalties`;
-  }
-  return { winner, text: `${name(higherSeed)} v ${name(lowerSeed)}: ${aggHigh}-${aggLow} on aggregate${pens}` };
-}
-
-/** Single-elimination bracket; top seeds get byes when numbers need them. */
-function knockout(state: GameState, rng: Rng, idx: Map<number, Player[]>, seeds: number[], legs: 1 | 2, finalLegs: 1 | 2, notes: string[]): number {
-  let round = [...seeds];
-  while (round.length > 1) {
-    let size = 1;
-    while (size < round.length) size *= 2;
-    const byes = size - round.length;
-    const next = round.slice(0, byes);
-    const playing = round.slice(byes);
-    const isFinal = round.length === 2;
-    for (let i = 0; i < playing.length / 2; i++) {
-      const hi = playing[i];
-      const lo = playing[playing.length - 1 - i];
-      const tie = playTie(state, rng, idx, hi, lo, isFinal ? finalLegs : legs, isFinal && finalLegs === 1);
-      notes.push(`${isFinal ? 'Final' : 'Semi-final'}: ${tie.text}`);
-      next.push(tie.winner);
-    }
-    // Keep the original seeding order for the next round.
-    round = seeds.filter((s) => next.includes(s));
-  }
-  return round[0];
-}
-
 function ppg(r: TableRow): number {
   return r.points / Math.max(1, r.played);
 }
 
+/**
+ * The league season is over: final tables, direct promotion and relegation,
+ * and the draw for the playoffs and the Continental Champions Cup, which are
+ * played in the off-season weeks that follow. Next season's leagues are worked
+ * out once the playoffs are decided (settleSeason).
+ */
 export function endSeason(state: GameState): void {
   const rng = new Rng(state.rngState);
-  const idx = squadIndex(state);
   const nation = NATIONS[state.nation];
   const names = clubNames(state);
   const club = playerClub(state);
   const pGroup = playerGroup(state);
-  const outcomes: TierOutcome[] = [];
-  const playoffNotes: Record<number, string[]> = {};
+  const tables: TableRow[][][] = [];
+  const po: Playoffs = { season: state.season, brackets: [], swaps: [], promoted: [], relegated: [], notes: {}, settled: false };
 
   // Final tables and direct movements.
   for (const rule of nation.tiers) {
     const groups = state.groups.filter((g) => g.tier === rule.tier);
-    const tables = groups.map((g) => computeTable(g, names));
+    const tierTables = groups.map((g) => computeTable(g, names));
     const promoted: number[] = [];
     const relegated: number[] = [];
-    if (rule.tier > 1) for (const t of tables) promoted.push(...t.slice(0, rule.upDirect).map((r) => r.clubId));
+    if (rule.tier > 1) for (const t of tierTables) promoted.push(...t.slice(0, rule.upDirect).map((r) => r.clubId));
     if (rule.down > 0) {
-      const all = tables.flatMap((t) => t.map((r, i) => ({ r, pos: i + 1 })));
+      const all = tierTables.flatMap((t) => t.map((r, i) => ({ r, pos: i + 1 })));
       all.sort((a, b) => b.pos - a.pos || ppg(a.r) - ppg(b.r));
       relegated.push(...all.slice(0, rule.down).map((x) => x.r.clubId));
     }
-    outcomes.push({ tables, promoted, relegated });
+    tables.push(tierTables);
+    po.promoted.push(promoted);
+    po.relegated.push(relegated);
   }
 
-  // Promotion playoffs and relegation playoffs against the tier above.
+  // The playoffs: promotion brackets, and promotion/relegation ties against the tier above.
   for (const rule of nation.tiers) {
-    const out = outcomes[rule.tier - 1];
-    const notes: string[] = (playoffNotes[rule.tier] = []);
-    let playoffWinners: number[] = [];
+    const tierTables = tables[rule.tier - 1];
+    let bracketIndex: number | undefined;
     if (rule.playoff) {
       const { from, to, winners, legs, finalLegs } = rule.playoff;
-      const entrants = out.tables
+      const entrants = tierTables
         .flatMap((t) => t.slice(from - 1, to).map((r, i) => ({ r, pos: from + i })))
         .sort((a, b) => a.pos - b.pos || ppg(b.r) - ppg(a.r))
         .map((x) => x.r.clubId);
@@ -587,60 +543,23 @@ export function endSeason(state: GameState): void {
         const pos = lap % 2 === 0 ? i % winners : winners - 1 - (i % winners);
         brackets[pos].push(id);
       });
-      playoffWinners = brackets.map((b) => knockout(state, rng, idx, b, legs, finalLegs, notes));
-      for (const w of playoffWinners) notes.push(`${names[w]} win the playoff`);
-      if (!rule.vsUpper || rule.vsUpper.lowerPos !== undefined) out.promoted.push(...playoffWinners);
+      bracketIndex = po.brackets.length;
+      for (const seeds of brackets) po.brackets.push({ tier: rule.tier, seeds, legs, finalLegs, rounds: [] });
     }
     if (rule.vsUpper && rule.tier > 1) {
-      const upper = outcomes[rule.tier - 2];
-      const defender = upper.tables[0][rule.vsUpper.upperPos - 1]?.clubId;
-      const challenger = rule.vsUpper.lowerPos !== undefined ? out.tables[0][rule.vsUpper.lowerPos - 1]?.clubId : playoffWinners[0];
-      if (defender !== undefined && challenger !== undefined) {
-        const tie = playTie(state, rng, idx, defender, challenger, rule.vsUpper.legs, false);
-        const upperNotes = (playoffNotes[rule.tier - 1] ??= []);
-        const line = `Promotion/relegation playoff: ${tie.text}`;
-        notes.push(line);
-        upperNotes.push(line);
-        if (tie.winner === challenger) {
-          out.promoted.push(challenger);
-          upper.relegated.push(defender);
-          notes.push(`${names[challenger]} go up, ${names[defender]} go down`);
-        } else {
-          notes.push(`${names[defender]} stay up`);
-        }
+      const defender = tables[rule.tier - 2][0][rule.vsUpper.upperPos - 1]?.clubId;
+      const challenger = rule.vsUpper.lowerPos !== undefined ? tierTables[0][rule.vsUpper.lowerPos - 1]?.clubId : undefined;
+      const fromBracket = rule.vsUpper.lowerPos === undefined ? bracketIndex : undefined;
+      if (defender !== undefined && (challenger !== undefined || fromBracket !== undefined)) {
+        po.swaps.push({ tier: rule.tier, defender, challenger, fromBracket, legs: rule.vsUpper.legs });
       }
     }
   }
-
-  // Player club summary before anything moves.
-  const pTierIdx = pGroup.tier - 1;
-  const pTable = computeTable(pGroup, names);
-  const position = pTable.findIndex((r) => r.clubId === club.id) + 1;
-  const promotedNow = outcomes[pTierIdx].promoted.includes(club.id);
-  const relegatedNow = outcomes[pTierIdx].relegated.includes(club.id);
-  const champions = pGroup.tier === 1 && position === 1;
-  let achieved: number = levelForPosition(state, pGroup.tier, pGroup.clubIds.length, position);
-  if (promotedNow) achieved = 4;
-  if (relegatedNow) achieved = -1;
-  const met = achieved >= state.objective;
-  const oneBelow = achieved === state.objective - 1;
-
-  // Money, trust and fans.
-  const prize = prizeMoney(pGroup.tier, position, pGroup.clubIds.length, state.nation);
-  addMoney(club, 'Prize money', prize);
-  if (promotedNow) addMoney(club, 'Prize money', Math.round(FINANCE.promotionBonus[pGroup.tier] * nation.money));
-  state.boardTrust = Math.max(0, Math.min(100, state.boardTrust + (met ? (achieved > state.objective ? 15 : 10) : oneBelow ? 0 : -12)));
-  for (const line of sponsorSeasonEnd(state, promotedNow || champions)) addNews(state, 'Sponsor bonus', line, 'good');
-  if (promotedNow) state.trophies.push(`Promotion from the ${pGroup.name}, ${state.season}/${String(state.season + 1).slice(2)}`);
-  if (position === 1) state.trophies.push(`${pGroup.name} champions, ${state.season}/${String(state.season + 1).slice(2)}`);
-  adjustRelation(state, met ? 8 : -8);
-  club.fanMood = Math.max(5, Math.min(100, club.fanMood + (promotedNow ? 20 : relegatedNow ? -20 : met ? 5 : -5)));
-  club.fanbase = Math.round(club.fanbase * (promotedNow ? 1.15 : relegatedNow ? 0.9 : champions ? 1.2 : met ? 1.03 : 0.99));
+  startPlayoffs(state, po);
 
   // Reputation for every club follows tier and finish.
   for (const rule of nation.tiers) {
-    const out = outcomes[rule.tier - 1];
-    for (const t of out.tables) {
+    for (const t of tables[rule.tier - 1]) {
       t.forEach((row, i) => {
         const c = state.clubs[row.clubId];
         const target = [0, 80, 62, 47, 35, 24][rule.tier] + ((t.length / 2 - (i + 1)) / t.length) * 10;
@@ -650,24 +569,110 @@ export function endSeason(state: GameState): void {
     }
   }
 
+  // Player club summary. A club in the playoffs learns its fate when they are over.
+  const pTable = computeTable(pGroup, names);
+  const position = pTable.findIndex((r) => r.clubId === club.id) + 1;
+  const champions = pGroup.tier === 1 && position === 1;
+  const pending = inPlayoffs(state);
+  state.lastSeasonSummary = {
+    season: state.season,
+    tier: pGroup.tier,
+    groupName: pGroup.name,
+    position,
+    outcome: champions ? 'champions' : 'stayed',
+    objective: objectiveLabel(state, state.objective, pGroup.tier),
+    objectiveMet: false,
+    playoffNotes: [],
+    movements: [],
+    cupNotes: cupSeasonNotes(state),
+    playoffPending: pending || undefined,
+  };
+  recordSeasonEnd(state);
+  const wasOpen = windowOpen(state);
+  state.phase = 'seasonEnd';
+
+  if (pending) {
+    addNews(state, `${club.name} finish ${ordinal(position)} in the ${pGroup.name}`, 'The playoffs decide where the club plays next season. They are played over the next few weeks.', 'neutral');
+  } else {
+    seasonResult(state, po.promoted[pGroup.tier - 1].includes(club.id), po.relegated[pGroup.tier - 1].includes(club.id));
+  }
+  const tier1Champion = tables[0][0][0].clubId;
+  if (!champions) addNews(state, `${names[tier1Champion]} win the ${nation.tiers[0].name}`, 'The national champions are crowned.', 'neutral');
+
+  // The Continental Champions Cup follows the season, from the top tier's final table.
+  startContinental(state, rng, tables[0][0]);
+  windowAlerts(state, wasOpen);
+
+  closeSeason(club, state.season);
+  if (playoffsDone(po)) settleSeason(state, rng);
+  state.rngState = rng.state;
+}
+
+/** Prize money, board, fans and trophies for how the player's club finished, once its fate is known. */
+function seasonResult(state: GameState, promotedNow: boolean, relegatedNow: boolean): void {
+  const s = state.lastSeasonSummary!;
+  const club = playerClub(state);
+  const nation = NATIONS[state.nation];
+  const pGroup = playerGroup(state);
+  const { tier, position } = s;
+  const champions = tier === 1 && position === 1;
+  let achieved: number = levelForPosition(state, tier, pGroup.clubIds.length, position);
+  if (promotedNow) achieved = 4;
+  if (relegatedNow) achieved = -1;
+  const met = achieved >= state.objective;
+  const oneBelow = achieved === state.objective - 1;
+  s.outcome = champions ? 'champions' : promotedNow ? 'promoted' : relegatedNow ? 'relegated' : 'stayed';
+  s.objectiveMet = met;
+  s.playoffPending = undefined;
+
+  // Money, trust and fans.
+  const prize = prizeMoney(tier, position, pGroup.clubIds.length, state.nation);
+  addMoney(club, 'Prize money', prize);
+  if (promotedNow) addMoney(club, 'Prize money', Math.round(FINANCE.promotionBonus[tier] * nation.money));
+  state.boardTrust = Math.max(0, Math.min(100, state.boardTrust + (met ? (achieved > state.objective ? 15 : 10) : oneBelow ? 0 : -12)));
+  for (const line of sponsorSeasonEnd(state, promotedNow || champions)) addNews(state, 'Sponsor bonus', line, 'good');
+  if (promotedNow) state.trophies.push(`Promotion from the ${s.groupName}, ${s.season}/${String(s.season + 1).slice(2)}`);
+  if (position === 1) state.trophies.push(`${s.groupName} champions, ${s.season}/${String(s.season + 1).slice(2)}`);
+  adjustRelation(state, met ? 8 : -8);
+  club.fanMood = Math.max(5, Math.min(100, club.fanMood + (promotedNow ? 20 : relegatedNow ? -20 : met ? 5 : -5)));
+  club.fanbase = Math.round(club.fanbase * (promotedNow ? 1.15 : relegatedNow ? 0.9 : champions ? 1.2 : met ? 1.03 : 0.99));
+
+  const headline = champions
+    ? `${club.name} are champions!`
+    : promotedNow
+      ? `Promoted! ${club.name} go up to the ${nation.tiers[tier - 2].name}`
+      : relegatedNow
+        ? `Relegated: ${club.name} drop to the ${nation.tiers[tier].name}`
+        : `${club.name} finish ${ordinal(position)} in the ${s.groupName}`;
+  addNews(state, headline, `Prize money: ${formatMoney(state, prize)}. Board target was "${s.objective}": ${met ? 'met' : oneBelow ? 'just missed, the board understands' : 'missed'}.`, promotedNow || champions ? 'good' : relegatedNow ? 'bad' : 'neutral');
+}
+
+/** The playoffs are decided: work out next season's leagues, and the player's club's fate if it was in them. */
+function settleSeason(state: GameState, rng: Rng): void {
+  const po = state.playoffs;
+  if (!po || po.settled) return;
+  const nation = NATIONS[state.nation];
+  const names = clubNames(state);
+  const me = state.playerClubId;
+  const summary = state.lastSeasonSummary;
+
   // Movement lines for the summary.
   const movements: string[] = [];
   for (const rule of nation.tiers) {
-    const out = outcomes[rule.tier - 1];
-    if (out.promoted.length) movements.push(`Up from the ${rule.name}: ${out.promoted.map((id) => names[id]).join(', ')}`);
-    if (out.relegated.length) movements.push(`Down from the ${rule.name}: ${out.relegated.map((id) => names[id]).join(', ')}`);
+    const up = po.promoted[rule.tier - 1];
+    const down = po.relegated[rule.tier - 1];
+    if (up.length) movements.push(`Up from the ${rule.name}: ${up.map((id) => names[id]).join(', ')}`);
+    if (down.length) movements.push(`Down from the ${rule.name}: ${down.map((id) => names[id]).join(', ')}`);
   }
-  const tier1Champion = outcomes[0].tables[0][0].clubId;
 
-  // Work out next season's groups. They are applied when the next season starts,
+  // Next season's groups. They are applied when the next season starts,
   // so the final tables stay readable on the season-end screen.
   const pending: Record<string, number[]> = {};
   for (const rule of nation.tiers) {
-    const out = outcomes[rule.tier - 1];
-    const leaving = new Set([...out.promoted, ...out.relegated]);
+    const leaving = new Set([...po.promoted[rule.tier - 1], ...po.relegated[rule.tier - 1]]);
     const arriving = [
-      ...(rule.tier > 1 ? outcomes[rule.tier - 2].relegated : []),
-      ...(rule.tier < 5 ? outcomes[rule.tier].promoted : []),
+      ...(rule.tier > 1 ? po.relegated[rule.tier - 2] : []),
+      ...(rule.tier < nation.tiers.length ? po.promoted[rule.tier] : []),
     ];
     rng.shuffle(arriving);
     const tierGroups = state.groups.filter((x) => x.tier === rule.tier);
@@ -683,40 +688,112 @@ export function endSeason(state: GameState): void {
     }
   }
   state.pendingGroups = pending;
+  po.settled = true;
 
-  const newGroup = state.groups.find((g) => pending[g.id].includes(club.id))!;
-  const summary: SeasonSummary = {
-    season: state.season,
-    tier: pGroup.tier,
-    groupName: pGroup.name,
-    position,
-    outcome: champions ? 'champions' : promotedNow ? 'promoted' : relegatedNow ? 'relegated' : 'stayed',
-    objective: objectiveLabel(state, state.objective, pGroup.tier),
-    objectiveMet: met,
-    playoffNotes: [...(playoffNotes[pGroup.tier] ?? []), ...(pGroup.tier < 5 ? playoffNotes[pGroup.tier + 1] ?? [] : [])].filter((v, i, a) => a.indexOf(v) === i),
-    movements,
-    cupNotes: cupSeasonNotes(state),
-  };
-  state.lastSeasonSummary = summary;
-  recordSeasonEnd(state);
+  if (summary && summary.season === po.season) {
+    summary.movements = movements;
+    summary.playoffNotes = playoffNotesFor(state, summary.tier);
+    if (summary.playoffPending) seasonResult(state, po.promoted[summary.tier - 1].includes(me), po.relegated[summary.tier - 1].includes(me));
+  }
+}
+
+// ---------- the off-season ----------
+
+/** The club's playoff or continental match in this off-season week, if it has one to play. */
+export function offseasonMatchNow(state: GameState): CupMatch | undefined {
+  if (state.phase !== 'seasonEnd' || offseasonOver(state)) return undefined;
+  const week = offWeek(state);
+  return continentalMatchNow(state) ?? playoffMatchesFor(state).find((m) => m.week === week && !m.played);
+}
+
+/** The club still has playoff or continental matches to come this off-season. */
+export function offseasonMatchesLeft(state: GameState): boolean {
+  if (state.phase !== 'seasonEnd') return false;
+  return continentalRunning(state) || stillInPlayoffs(state);
+}
+
+/** After playoff matches: settle the season once every playoff is decided, or the player's club's fate as soon as it is known. */
+function afterPlayoffMatches(state: GameState, rng: Rng): void {
+  const po = state.playoffs;
+  if (!po || po.settled) return;
+  if (playoffsDone(po)) {
+    settleSeason(state, rng);
+    return;
+  }
+  const s = state.lastSeasonSummary;
+  if (s?.playoffPending && s.season === po.season && !stillInPlayoffs(state)) {
+    seasonResult(state, po.promoted[s.tier - 1].includes(state.playerClubId), po.relegated[s.tier - 1].includes(state.playerClubId));
+  }
+}
+
+/** Play the club's off-season match due this week. Once it has no other match this week, the week moves on. */
+export function playOffseasonMatch(state: GameState): WeekReport {
+  const m = offseasonMatchNow(state);
+  if (!m) return playOffseasonWeek(state);
+  const rng = new Rng(state.rngState);
+  const club = playerClub(state);
   const wasOpen = windowOpen(state);
-  state.phase = 'seasonEnd';
-
-  const headline = champions
-    ? `${club.name} are champions!`
-    : promotedNow
-      ? `Promoted! ${club.name} go up to the ${newGroup.name}`
-      : relegatedNow
-        ? `Relegated: ${club.name} drop to the ${newGroup.name}`
-        : `${club.name} finish ${ordinal(position)} in the ${pGroup.name}`;
-  addNews(state, headline, `Prize money: ${formatMoney(state, prize)}. Board target was "${summary.objective}": ${met ? 'met' : oneBelow ? 'just missed, the board understands' : 'missed'}.`, promotedNow || champions ? 'good' : relegatedNow ? 'bad' : 'neutral');
-  if (!champions) addNews(state, `${names[tier1Champion]} win the ${nation.tiers[0].name}`, 'The national champions are crowned.', 'neutral');
-
-  // The Continental Champions Cup follows the season, from the top tier's final table.
-  startContinental(state, rng, outcomes[0].tables[0]);
+  const key = state.season * 100 + state.week;
+  if (state.midweekPlayed !== key) {
+    closeWeek(club, state.season, state.week);
+    state.midweekPlayed = key;
+  }
+  const res = m.competition === 'continental'
+    ? playContinentalUpTo(state, rng, m.week)
+    : playPlayoffWeek(state, rng, squadIndex(state), offWeek(state), new Set());
+  afterPlayoffMatches(state, rng);
+  state.rngState = rng.state;
+  if (!offseasonMatchNow(state)) playOffseasonWeek(state);
   windowAlerts(state, wasOpen);
+  return { playerMatch: res.playerMatch, groupResults: res.results };
+}
 
-  closeSeason(club, state.season);
+/**
+ * One off-season week for everyone: the playoff and continental matches due
+ * (the club's own too, if it has not played it yet), then recovery, scouting
+ * and building work. No weekly money is paid or received.
+ */
+export function playOffseasonWeek(state: GameState): WeekReport {
+  if (state.phase !== 'seasonEnd' || offseasonOver(state)) return { playerMatch: null, groupResults: [] };
+  const rng = new Rng(state.rngState);
+  const idx = squadIndex(state);
+  const club = playerClub(state);
+  const week = offWeek(state);
+  if (state.midweekPlayed !== state.season * 100 + state.week) closeWeek(club, state.season, state.week);
+  state.midweekPlayed = undefined;
+  const wasOpen = windowOpen(state);
+
+  const cc = playContinentalWeek(state, rng, week);
+  const po = playPlayoffWeek(state, rng, idx, week, new Set());
+  afterPlayoffMatches(state, rng);
+
+  // No weekly money in the off-season (wages, TV, sponsors, upkeep, loan repayments): only matches and transfers move money.
+  weeklyPlayerUpkeep(state, idx, rng, true);
+  for (const line of scoutingWeek(state, rng, (p) => askingPrice(state, p), levelQuality(state) + 4)) addNews(state, 'Scout report', line, 'neutral');
+  if (week % 4 === 3) refreshTransferList(state, rng);
+  for (const line of tickProjects(state)) addNews(state, 'Building work done', line, 'good');
+
+  state.week++;
+  state.rngState = rng.state;
+  windowAlerts(state, wasOpen);
+  if (offseasonOver(state)) addNews(state, 'Pre-season is here', `The off-season is over. Season ${state.season + 1}/${String(state.season + 2).slice(2)} can start.`, 'neutral');
+  return { playerMatch: cc.playerMatch ?? po.playerMatch, groupResults: [...po.results, ...cc.results] };
+}
+
+/** Play out what is left of the off-season without the chairman, the club's own matches included. */
+export function finishOffseason(state: GameState): void {
+  while (state.phase === 'seasonEnd' && !offseasonOver(state)) playOffseasonWeek(state);
+  const po = state.playoffs;
+  if (!po || po.settled || po.season !== state.season) return;
+  // Only an unusual save could get here: decide what is left straight away.
+  const rng = new Rng(state.rngState);
+  const idx = squadIndex(state);
+  for (let w = OFFSEASON_WEEKS; w < OFFSEASON_WEEKS + 20 && !playoffsDone(po); w++) {
+    for (const b of po.brackets) for (const r of b.rounds) if (r.weeks[0] < w && r.ties.some((t) => t.winner === undefined)) r.weeks = r.weeks.map((_, i) => w + i);
+    for (const s of po.swaps) if (s.round && s.round.weeks[0] < w && s.round.ties[0].winner === undefined) s.round.weeks = s.round.weeks.map((_, i) => w + i);
+    playPlayoffWeek(state, rng, idx, w, new Set());
+  }
+  settleSeason(state, rng);
   state.rngState = rng.state;
 }
 
@@ -740,6 +817,8 @@ function positionToFill(squad: Player[], rng: Rng): Position {
 
 /** Ageing, retirements, youth intake, AI squad turnover, then the new season. */
 export function beginNextSeason(state: GameState): void {
+  // Any off-season weeks left pass first, with the playoffs and the continental cup.
+  finishOffseason(state);
   const rng = new Rng(state.rngState);
   const club = playerClub(state);
   const newId = () => state.nextId++;
@@ -1040,6 +1119,16 @@ export function migrate(state: GameState): GameState {
     }
   }
   state.victory ??= null;
+  // Saves from before the off-season weeks: the playoffs were already decided at season end.
+  // A save caught in the summer starts its off-season at the continental matchday it was waiting for.
+  if (state.playoffs === undefined) {
+    state.playoffs = null;
+    if (state.phase === 'seasonEnd') {
+      const cc = state.continental;
+      const step = cc && cc.season === state.season ? cc.step : CONTINENTAL_STEPS;
+      state.week = state.seasonWeeks + (step < CONTINENTAL_STEPS ? continentalStepWeek(step) : 0);
+    }
+  }
   // Saves from before club events start with none.
   eventsOf(state);
   // Saves from before the Onomaverse names: give duplicate players new names, once.

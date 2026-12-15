@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { beginNextSeason, migrate, playMidweek, playWeek, startSeason } from '../engine';
+import { beginNextSeason, finishOffseason, migrate, offseasonMatchNow, playMidweek, playOffseasonWeek, playWeek, startSeason } from '../engine';
+import { continentalStepWeek, offseasonOver, offWeek } from '../offseason';
 import { CONTINENTAL_STEPS, continentalMatchNow, continentalRunning, cupMatchThisWeek, playContinentalStep } from '../cups';
 import { NATION_IDS } from '../nations';
 import { windowOpen } from '../transfers';
@@ -73,7 +74,12 @@ describe('Continental Champions Cup', () => {
     expect(state.continental ?? null).toBeNull();
     playSeason(state);
     const cc = state.continental!;
-    // The player club is in tier 5, so the whole cup is played straight away.
+    // Drawn at the end of the league, then played week by week through the off-season.
+    expect(cc.step).toBe(0);
+    while (!offseasonOver(state)) {
+      playOffseasonWeek(state);
+      expect(cc.step === CONTINENTAL_STEPS || continentalStepWeek(cc.step) >= offWeek(state)).toBe(true);
+    }
     expect(cc.step).toBe(CONTINENTAL_STEPS);
     expect(cc.winner).toBeDefined();
     expect(Object.keys(cc.nationOf)).toHaveLength(48);
@@ -122,11 +128,20 @@ describe('Continental Champions Cup', () => {
       let matches = 0;
       while (continentalRunning(state)) {
         expect(windowOpen(state)).toBe(false);
-        expect(continentalMatchNow(state)).toBeDefined();
+        // Direct qualifiers have no match in the qualifying weeks; those weeks just pass.
+        if (!continentalMatchNow(state)) {
+          expect(offWeek(state)).toBeLessThan(2);
+          playOffseasonWeek(state);
+          continue;
+        }
+        expect(offseasonMatchNow(state)?.competition).toBe('continental');
         const r = playContinentalStep(state);
         expect([r.playerMatch!.home, r.playerMatch!.away]).toContain(state.playerClubId);
         matches++;
       }
+      // Once the run is over the window opens and the rest of the cup plays out as the weeks pass.
+      expect(windowOpen(state)).toBe(true);
+      finishOffseason(state);
       // A two-legged qualifier can be lost on the day; that seed then just doesn't count.
       expect(matches).toBeGreaterThanOrEqual(2);
       if (state.continental!.winner === state.playerClubId) {
@@ -152,6 +167,7 @@ describe('older saves', () => {
     expect(old.cup).toBeTruthy();
     expect(old.cup!.schedule.every(([w]) => w > 6)).toBe(true);
     playSeason(old, true);
+    finishOffseason(old);
     expect(old.cup!.winner).toBeDefined();
     expect(old.continental!.winner).toBeDefined();
   });
@@ -167,6 +183,7 @@ describe('older saves', () => {
     migrate(state);
     expect(state.continental).toBeNull();
     playSeason(state, true);
+    finishOffseason(state);
     expect(state.continental!.step).toBe(CONTINENTAL_STEPS);
     beginNextSeason(state);
     expect(state.cup!.season).toBe(state.season);

@@ -1,12 +1,14 @@
 import { cupMatchThisWeek, cupMatchesFor } from './cups';
 import { deadlineDayActive, deadlineDayDue } from './deadline';
-import { playerClub, playerGroup, playMidweek, playWeek } from './engine';
+import { offseasonMatchNow, playerClub, playerGroup, playMidweek, playOffseasonMatch, playOffseasonWeek, playWeek } from './engine';
+import { offseasonOver } from './offseason';
 import { computeTable } from './league';
 import type { GameState, MatchResult } from './types';
 
 /** Why quick sim can't (or shouldn't) play another week. */
 export type SimStop =
   | { kind: 'seasonEnd' }
+  | { kind: 'leagueOver' }
   | { kind: 'career' }
   | { kind: 'decision' }
   | { kind: 'board' }
@@ -17,7 +19,8 @@ export type SimStop =
 /** Something needs the chairman before the next week can be played. */
 export function simStop(state: GameState): SimStop | null {
   if (state.career || (state.victory && !state.victory.seen)) return { kind: 'career' };
-  if (state.phase !== 'season') return { kind: 'seasonEnd' };
+  // The off-season weeks can be simmed too; only the start of the next season waits for the chairman.
+  if (state.phase !== 'season' && offseasonOver(state)) return { kind: 'seasonEnd' };
   if (state.events?.pending) return { kind: 'decision' };
   if (state.resignRequest) return { kind: 'board' };
   if (state.alerts?.length) return { kind: 'alerts', titles: state.alerts.map((a) => a.title) };
@@ -29,7 +32,9 @@ export function simStop(state: GameState): SimStop | null {
 export function stopText(s: SimStop): string {
   switch (s.kind) {
     case 'seasonEnd':
-      return 'The season is over.';
+      return 'The off-season is over. Start the new season from the home screen.';
+    case 'leagueOver':
+      return 'The league season is over. Carry on through the off-season?';
     case 'career':
       return 'Your career has reached a turning point.';
     case 'decision':
@@ -50,6 +55,8 @@ export interface SimWeek {
   /** 1-based week number that was played. */
   week: number;
   cup: { result: MatchResult; label: string } | null;
+  /** Every cup, playoff or continental match the club played that week (an off-season week can have two). */
+  cups: { result: MatchResult; label: string }[];
   league: MatchResult | null;
   /** League position after the week, 0 before any match. */
   position: number;
@@ -59,6 +66,7 @@ export interface SimWeek {
 /** Plays one whole week without the match screens: the midweek cup tie, then the weekend. */
 export function simWeek(state: GameState): SimWeek {
   const week = state.week + 1;
+  if (state.phase === 'seasonEnd') return simOffseasonWeek(state);
   let cup: SimWeek['cup'] = null;
   const tie = cupMatchThisWeek(state);
   if (tie) {
@@ -76,8 +84,24 @@ export function simWeek(state: GameState): SimWeek {
   return {
     week,
     cup,
+    cups: cup ? [cup] : [],
     league: report.playerMatch,
     position: state.phase === 'season' ? (idx >= 0 && table[idx].played > 0 ? idx + 1 : 0) : (state.lastSeasonSummary?.position ?? 0),
     groupResults: report.groupResults,
   };
+}
+
+/** One off-season week: the club's playoff or continental matches, then the week for everyone. */
+function simOffseasonWeek(state: GameState): SimWeek {
+  const week = state.week + 1;
+  const start = state.week;
+  const cups: SimWeek['cups'] = [];
+  const groupResults: MatchResult[] = [];
+  while (state.phase === 'seasonEnd' && state.week === start && !offseasonOver(state)) {
+    const m = offseasonMatchNow(state);
+    const r = m ? playOffseasonMatch(state) : playOffseasonWeek(state);
+    if (m && r.playerMatch) cups.push({ result: r.playerMatch, label: m.label });
+    groupResults.push(...r.groupResults);
+  }
+  return { week, cup: cups[0] ?? null, cups, league: null, position: state.lastSeasonSummary?.position ?? 0, groupResults: groupResults.slice(0, 24) };
 }

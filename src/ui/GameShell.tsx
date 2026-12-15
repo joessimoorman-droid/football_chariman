@@ -20,6 +20,7 @@ import { AlertsPopup, DecisionPopup } from './sim/Popups';
 import { DeadlineBar } from './sim/Deadline';
 import { PagesHost } from './pages/ClubPages';
 import { deadlineDayActive, hourLabel } from '../game/deadline';
+import { offseasonOver, offWeek } from '../game/offseason';
 
 export type Tab = 'home' | 'squad' | 'transfers' | 'league' | 'club' | 'finances';
 
@@ -81,7 +82,7 @@ export function GameShell({
           <div className="topbar-club">{club.name}</div>
           <div className="topbar-sub">
             {g.phase === 'seasonEnd'
-              ? `Season ${g.season}/${String(g.season + 1).slice(2)} over`
+              ? `Season ${g.season}/${String(g.season + 1).slice(2)} over · ${offseasonOver(g) ? 'pre-season next' : `off-season week ${offWeek(g) + 1}`}`
               : deadline
                 ? `Deadline day ${hourLabel(deadline.hour)} · Week ${g.week + 1}`
                 : `Week ${g.week + 1} · ${group.name}`}

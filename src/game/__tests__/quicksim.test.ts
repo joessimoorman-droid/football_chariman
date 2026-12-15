@@ -4,6 +4,7 @@ import { deadlineDayActive, deadlineDayDue, DEADLINE_HOURS, endDeadlineDay, play
 import { answerEvent } from '../events';
 import { migrate, playWeek, refuseResignation, startSeason } from '../engine';
 import { simStop, simWeek } from '../quicksim';
+import { OFFSEASON_WEEKS, offseasonOver } from '../offseason';
 import { askingPrice, SUMMER_WINDOW_WEEKS, setListed, windowOpen, winterStart } from '../transfers';
 import type { GameState } from '../types';
 import { createWorld, PRESETS } from '../worldgen';
@@ -29,11 +30,11 @@ function handle(s: GameState): void {
 }
 
 describe('quick sim', () => {
-  it('plays a whole season, stopping for every event, and ends at season end', () => {
+  it('plays a whole season and the off-season after it, stopping for every event, and ends before the next season', () => {
     const s = newGame(7);
     const stops = new Set<string>();
     let weeks = 0;
-    for (let i = 0; i < 400 && s.phase === 'season'; i++) {
+    for (let i = 0; i < 400 && simStop(s)?.kind !== 'seasonEnd'; i++) {
       const stop = simStop(s);
       if (stop) {
         stops.add(stop.kind);
@@ -42,10 +43,12 @@ describe('quick sim', () => {
       }
       const row = simWeek(s);
       expect(row.week).toBe(++weeks);
+      if (s.phase === 'seasonEnd') expect(row.league).toBeNull();
     }
     expect(s.phase).toBe('seasonEnd');
-    expect(simStop(s)?.kind).toBe('seasonEnd');
-    expect(weeks).toBe(s.seasonWeeks);
+    expect(offseasonOver(s)).toBe(true);
+    expect(weeks).toBe(s.seasonWeeks + OFFSEASON_WEEKS);
+    expect(s.playoffs?.settled).toBe(true);
     expect(stops.has('alerts')).toBe(true);
     expect(stops.has('deadlineDue')).toBe(true);
   });

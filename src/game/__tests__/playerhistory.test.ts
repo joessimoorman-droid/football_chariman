@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { beginNextSeason, endSeason, playWeek, squadOf, startSeason } from '../engine';
+import { beginNextSeason, endSeason, finishOffseason, playWeek, squadOf, startSeason } from '../engine';
 import { careerRows, careerTotals } from '../playerHistory';
 import type { GameState } from '../types';
 import { createWorld, PRESETS } from '../worldgen';
@@ -25,6 +25,8 @@ describe('player history', () => {
     const s = newGame();
     const season = s.season;
     while (s.phase === 'season') playWeek(s);
+    // Playoff and continental matches in the off-season count for the season just played.
+    finishOffseason(s);
     const before = new Map(Object.values(s.players).map((p) => [p.id, { apps: p.seasonApps, goals: p.seasonGoals, club: p.clubId, loan: !!p.loan || !!p.academy }]));
     beginNextSeason(s);
     let checked = 0;

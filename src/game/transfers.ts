@@ -2,6 +2,7 @@ import { DRESSING_ROOM } from './dressingRoom';
 import { clubWageFor, difficultyOf, RENEWAL, roundNice, SQUAD, TIER_QUALITY, wageFor } from './config';
 import { addMoney, formatMoney } from './finance';
 import { PRESEASON_WEEKS } from './league';
+import { stillInContinental } from './offseason';
 import { leagueWeeks, NATIONS } from './nations';
 import { nameTaken } from './nameRegistry';
 import { createPlayer, fullName, setExpectations } from './players';
@@ -34,7 +35,7 @@ export function winterStart(state: GameState): number {
 /** Squads are frozen while the club plays in the Continental Champions Cup after the season. */
 function inContinental(state: GameState): boolean {
   const cc = state.continental;
-  return !!cc && state.phase === 'seasonEnd' && cc.season === state.season && cc.step < 15 && !!cc.nationOf[state.playerClubId];
+  return !!cc && state.phase === 'seasonEnd' && cc.season === state.season && stillInContinental(cc, state.playerClubId);
 }
 
 export function windowOpen(state: GameState): boolean {
