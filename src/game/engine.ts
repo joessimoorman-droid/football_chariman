@@ -22,7 +22,7 @@ import { coachFactor, physioFactor, refreshStaffMarket } from './staff';
 import { askingPrice, EMBARGO_AFTER_WEEKS, SUMMER_WINDOW_WEEKS, windowStatus, refreshTransferList, generateBids, levelQuality, managerWishlist, playerValue, windowOpen } from './transfers';
 import { lastWindowWeek } from './deadline';
 import { bondsOf, dressingRoomOf, dressingRoomWeek } from './dressingRoom';
-import { academySeasonStart, intakeWeek, youthIntake } from './academy';
+import { academyLeaverWarning, academySeasonStart, intakeWeek, youthIntake } from './academy';
 import {
   anyClub, continentalMatchNow, continentalRunning, cupSeasonNotes, finishContinental, migrateCups, playContinentalUpTo, playContinentalWeek, playCupTies, setupCups,
   startContinental, CONTINENTAL_STEPS, type CupMatch,
@@ -316,6 +316,11 @@ export function playWeek(state: GameState): WeekReport {
     addNews(state, 'Youth intake arrives', body, 'good');
     pushAlert(state, 'youth', 'Youth intake arrives', body, 'good');
   }
+  // Four weeks before the league ends, warn about academy youngsters who will be too old next season.
+  if (state.week === state.seasonWeeks - 5) {
+    const body = academyLeaverWarning(state, 'when the next season starts');
+    if (body) pushAlert(state, 'youth', 'Youngsters about to leave the academy', body, 'neutral');
+  }
   checkResignation(state);
   eventsWeek(state, rng);
 
@@ -602,6 +607,9 @@ export function endSeason(state: GameState): void {
   // The Continental Champions Cup follows the season, from the top tier's final table.
   startContinental(state, rng, tables[0][0]);
   windowAlerts(state, wasOpen);
+  // Last call for academy youngsters who are too old for next season.
+  const leaverWarning = academyLeaverWarning(state, 'when the next season starts, after the summer break');
+  if (leaverWarning) pushAlert(state, 'youth', 'Last chance to keep academy youngsters', leaverWarning, 'neutral');
 
   closeSeason(club, state.season);
   if (playoffsDone(po)) settleSeason(state, rng);
@@ -953,7 +961,10 @@ export function beginNextSeason(state: GameState): void {
   topUpPools(state, rng);
   refreshTransferList(state, rng, true);
   topUpFreeManagers(state, rng);
-  for (const line of academySeasonStart(state)) addNews(state, 'Academy', line, 'neutral');
+  for (const line of academySeasonStart(state)) {
+    addNews(state, 'Academy', line, 'neutral');
+    pushAlert(state, 'youth', 'Youngsters leave the academy', line, 'neutral');
+  }
   const ended = sponsorNewSeason(state);
   if (ended.length) addNews(state, 'Sponsor deals ended', `${ended.join(', ')}. New offers are waiting in the Club tab.`, 'neutral');
   refreshStaffMarket(state, rng);
