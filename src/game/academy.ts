@@ -1,4 +1,4 @@
-import { SQUAD, TIER_QUALITY, wageFor } from './config';
+import { clubWageFor, SQUAD, TIER_QUALITY } from './config';
 import { PRESEASON_WEEKS } from './league';
 import { leagueWeeks, NATIONS } from './nations';
 import { nameTaken } from './nameRegistry';
@@ -51,7 +51,7 @@ export function youthIntake(state: GameState, rng: Rng): Player[] {
     p.potential = Math.min(97, Math.max(p.rating + 8, base + rng.range(-8, 10) + club.academy * 1.3 + hoy * 2 + (gem ? rng.range(12, 22) : 0)));
     p.academy = true;
     p.seasonStartRating = p.rating;
-    p.wage = Math.round(wageFor(p.rating) * 0.3);
+    p.wage = Math.round(clubWageFor(state, p.rating) * 0.3);
     p.contractYears = 3;
     state.players[p.id] = p;
     out.push(p);
@@ -64,7 +64,7 @@ export function promoteToFirstTeam(state: GameState, playerId: number): string |
   if (!p?.academy || p.loan) return null;
   if (firstTeamOf(state).length >= SQUAD.maxSize) return `The first team is full (${SQUAD.maxSize}). Sell or release someone first.`;
   p.academy = false;
-  p.wage = Math.max(p.wage, Math.round(wageFor(p.rating) * 0.7));
+  p.wage = Math.max(p.wage, Math.round(clubWageFor(state, p.rating) * 0.7));
   p.contractYears = Math.max(p.contractYears, 3);
   setExpectations(firstTeamOf(state));
   return null;

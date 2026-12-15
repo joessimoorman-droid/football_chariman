@@ -11,15 +11,16 @@
 // the event up again by key.
 
 import { addBond, canAddFeud, DRESSING_ROOM, pickPair, requestCandidate } from './dressingRoom';
-import { roundNice, TIER_QUALITY, wageFor } from './config';
+import { clubWageFor, difficultyOf, roundNice, TIER_QUALITY } from './config';
 import { addMoney, defaultTicketPrice, formatMoney, formatWage } from './finance';
 import { adjustRelation } from './managers';
 import { bigStadiumOffer, currentCupTie, moveTieToBigStadium } from './cups';
 import { NATIONS } from './nations';
 import { nameTaken } from './nameRegistry';
 import { createPlayer, fullName, SQUAD_TEMPLATE } from './players';
+import { isBigMove, playerValue, rejectBid, sellPlayer, windowOpen } from './transfers';
 import { Rng } from './rng';
-import type { Club, ClubEffect, ClubEvents, EventChoice, GameState, Manager, NewsItem, PendingEvent, Player } from './types';
+import type { Club, ClubEffect, ClubEvents, EventChoice, GameState, IncomingBid, Manager, NewsItem, PendingEvent, Player, Personality } from './types';
 
 export const EVENTS = {
   /** Chance each week of a choice event, once the gap below has passed. */
@@ -32,6 +33,12 @@ export const EVENTS = {
   defaultCooldown: 40,
   /** Weekly chance that a very unhappy player hands in a transfer request. */
   requestChance: 0.3,
+  /** After you turn down a bid from a bigger club: chance by personality that the player pushes for the move (scaled by the difficulty's ambition and loyalty). */
+  bigMoveChance: { Mercenary: 0.6, Ego: 0.5, Hothead: 0.35, Leader: 0.25, 'Team player': 0.2, Loyal: 0.05 } as Record<Personality, number>,
+  /** How much the buyer raises its bid when the player pushes for the move. */
+  bigMoveRaise: 1.2,
+  /** Morale a player loses when you block the move a second time (scaled by ambition). */
+  bigMoveRefusedMorale: 20,
   /** Weekly chance of a feud on top of the random events. */
   feudChance: 0.04,
 };
@@ -133,6 +140,9 @@ function effect(c: Ctx, kind: ClubEffect['kind'], mult: number, weeks: number, l
 function player(c: Ctx, d: Data, key = 'playerId'): Player | undefined {
   const p = c.s.players[d[key] as number];
   return p && p.clubId === c.s.playerClubId ? p : undefined;
+}
+function refusedMorale(c: Ctx): number {
+  return Math.round(EVENTS.bigMoveRefusedMorale * difficultyOf(c.s).ambition);
 }
 function pct(mult: number): string {
   return `${mult > 1 ? '+' : ''}${Math.round((mult - 1) * 100)}%`;
@@ -470,6 +480,48 @@ const DEFS: EventDef[] = [
     ],
   },
   {
+    // Raised when you turn down a bid from a bigger club, never at random.
+    key: 'big_move',
+    weight: 0,
+    cooldown: 0,
+    // In play it is raised by rejectIncomingBid with the real bid; this setup
+    // (your best player, a top-tier club) only serves buildEvent.
+    setup: (c) => {
+      const p = firstTeam(c.s).sort((a, b) => b.rating - a.rating)[0];
+      const buyerId = c.s.groups.find((g) => g.tier === 1)?.clubIds[0];
+      if (!p || !buyerId) return null;
+      return { playerId: p.id, buyerId, buyerName: c.s.clubs[buyerId].name, fee: roundNice(playerValue(p) * EVENTS.bigMoveRaise) };
+    },
+    title: (c, d) => `${fullName(c.s.players[d.playerId as number])} wants the move to ${d.buyerName}`,
+    body: (c, d) => {
+      const p = c.s.players[d.playerId as number];
+      return `${p.lastName} has heard about the bid you turned down and is knocking on your door: this is the move of his career. ${d.buyerName} have come back with ${m(c, d.fee as number)}, 20% more than before. Say no again and he will not take it well.`;
+    },
+    choices: [
+      {
+        label: 'Sell him',
+        hint: (c, d) => `+${m(c, d.fee as number)}, he leaves`,
+        apply: (c, d) => {
+          const p = player(c, d);
+          if (!p) return { text: 'He has already gone.', tone: 'neutral' };
+          if (!windowOpen(c.s)) return { text: `The window has shut before the deal could be done. ${p.lastName} stays, disappointed.`, tone: 'neutral' };
+          sellPlayer(c.s, p, d.buyerId as number, d.buyerName as string, d.fee as number);
+          return { text: `${p.lastName} gets his big move. ${d.buyerName} pay ${m(c, d.fee as number)}.`, tone: 'neutral' };
+        },
+      },
+      {
+        label: 'Refuse again',
+        hint: (c) => `He stays, his morale −${refusedMorale(c)}`,
+        apply: (c, d) => {
+          const p = player(c, d);
+          if (!p) return { text: 'He has already gone.', tone: 'neutral' };
+          morale(p, -refusedMorale(c));
+          return { text: `You tell ${d.buyerName} he is not for sale. ${p.lastName} is gutted and lets everyone know it.`, tone: 'bad' };
+        },
+      },
+    ],
+  },
+  {
     key: 'nightclub',
     weight: 6,
     cooldown: 20,
@@ -517,7 +569,7 @@ const DEFS: EventDef[] = [
     cooldown: 20,
     setup: (c) => {
       const best = firstTeam(c.s)
-        .filter((p) => p.contractYears >= 2 && p.wage < wageFor(p.rating) * 1.1)
+        .filter((p) => p.contractYears >= 2 && p.wage < clubWageFor(c.s, p.rating) * 1.1)
         .sort((a, b) => b.rating - a.rating)
         .slice(0, 4);
       if (!best.length) return null;
@@ -668,7 +720,7 @@ const DEFS: EventDef[] = [
           p.potential = Math.min(97, Math.max(p.rating + 15, base + c.rng.range(4, 16)));
           p.academy = true;
           p.seasonStartRating = p.rating;
-          p.wage = Math.round(wageFor(p.rating) * 0.3);
+          p.wage = Math.round(clubWageFor(c.s, p.rating) * 0.3);
           p.contractYears = 3;
           c.s.players[p.id] = p;
           return { text: `${fullName(p)} (${p.positions[0]}) joins the academy. The coaches think he could be special. See him under Squad → Academy.`, tone: 'good' };
@@ -1156,7 +1208,9 @@ export function eventsWeek(state: GameState, rng: Rng): void {
   // The dressing room raises its own events: transfer requests from very
   // unhappy players, and now and then a feud.
   if (!ev.pending && now - ev.lastChoiceAt >= EVENTS.minChoiceGap) {
-    for (const [key, chance] of [['transfer_request', EVENTS.requestChance], ['feud', EVENTS.feudChance]] as const) {
+    // Less loyal squads (harder difficulty) hand in requests sooner.
+    const requestChance = Math.min(0.9, EVENTS.requestChance / difficultyOf(state).loyalty);
+    for (const [key, chance] of [['transfer_request', requestChance], ['feud', EVENTS.feudChance]] as const) {
       if (!rng.chance(chance)) continue;
       const def = BY_KEY.get(key)!;
       const last = ev.lastSeen[key];
@@ -1189,6 +1243,35 @@ export function eventsWeek(state: GameState, rng: Rng): void {
     ev.lastSeen[pick.def.key] = now;
     addNews(state, title, out.text, out.tone);
   }
+}
+
+/** Chance that a player pushes for the move after you turn down this bid. */
+export function bigMoveChance(state: GameState, bid: IncomingBid): number {
+  const p = state.players[bid.playerId];
+  if (!p || p.listed || p.loan || p.clubId !== state.playerClubId || !isBigMove(state, bid)) return 0;
+  const d = difficultyOf(state);
+  return Math.min(0.9, (EVENTS.bigMoveChance[p.personality] ?? 0.2) * d.ambition / d.loyalty);
+}
+
+/**
+ * Turn down a bid. When it came from a bigger club, the player may push for
+ * the move: the buyer comes back with 20% more and the chairman has to decide
+ * again. Returns the message for the transfers screen.
+ */
+export function rejectIncomingBid(state: GameState, bidId: number): string {
+  const bid = state.incomingBids.find((b) => b.id === bidId);
+  if (!bid) return 'That bid has gone.';
+  const ev = eventsOf(state);
+  const rng = new Rng(state.rngState);
+  const push = !ev.pending && windowOpen(state) && rng.chance(bigMoveChance(state, bid));
+  state.rngState = rng.state;
+  rejectBid(state, bidId, !push);
+  if (!push) return `You turned down ${bid.fromName}.`;
+  const def = BY_KEY.get('big_move')!;
+  const data = { playerId: bid.playerId, buyerId: bid.fromClub, buyerName: bid.fromName, fee: roundNice(bid.fee * EVENTS.bigMoveRaise) };
+  ev.pending = makePending(ctxFor(state, rng), def, data);
+  ev.lastSeen[def.key] = eventWeek(state);
+  return `You turned down ${bid.fromName}, but ${state.players[bid.playerId].lastName} wants the move.`;
 }
 
 /** The chairman answers the pending event. Returns what happened, for the screen. */

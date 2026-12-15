@@ -1,3 +1,5 @@
+import type { Difficulty } from './types';
+
 // Every number worth tuning lives here, so balancing never means hunting
 // through the engine.
 
@@ -96,10 +98,43 @@ export function roundNice(n: number): number {
 }
 
 export const SETUP = {
-  /** Points to spread over the seven sliders, by difficulty. */
-  budget: { Easy: 42, Normal: 32, Hard: 24 },
+  /**
+   * Points to spread over the sliders, by difficulty. The training ground and
+   * academy start at the difficulty's facility level and a point buys one
+   * level more, up to the difficulty's facility cap.
+   */
+  budget: { Easy: 34, Normal: 25, Hard: 17 },
   sliderMax: 10,
 };
+
+/** The setup sliders that are facility levels rather than 0-10 strengths. */
+export const FACILITY_SLIDERS = ['training', 'academy'] as const;
+
+/**
+ * Everything difficulty changes after setup.
+ * - facilityStart / facilityMax: training ground and academy level at the start,
+ *   and the highest level setup points can buy.
+ * - wage: multiplier on what players at your club earn and ask for.
+ * - ambition: how keen players are on a bigger move (sulking after a blocked
+ *   move, the chance they push for one).
+ * - loyalty: how much players stick with the club (transfer requests, how much
+ *   a loyal player gives up on a new contract).
+ */
+export const DIFFICULTY: Record<Difficulty, { facilityStart: number; facilityMax: number; wage: number; ambition: number; loyalty: number }> = {
+  Easy: { facilityStart: 2, facilityMax: 6, wage: 0.8, ambition: 0.6, loyalty: 1.4 },
+  Normal: { facilityStart: 2, facilityMax: 4, wage: 1, ambition: 1, loyalty: 1 },
+  Hard: { facilityStart: 1, facilityMax: 1, wage: 1.2, ambition: 1.4, loyalty: 0.6 },
+};
+
+/** Difficulty settings of a game (older saves without one play as Normal). */
+export function difficultyOf(state: { difficulty?: Difficulty }): (typeof DIFFICULTY)[Difficulty] {
+  return DIFFICULTY[state.difficulty ?? 'Normal'] ?? DIFFICULTY.Normal;
+}
+
+/** What a player of this rating earns at your club, with the difficulty's wage level. */
+export function clubWageFor(state: { difficulty?: Difficulty }, rating: number): number {
+  return wageFor(rating) * difficultyOf(state).wage;
+}
 
 export const CUPS = {
   /** Domestic cup prize for winning a tie, by rounds still to come after it (0 = winning the final). Scaled by the nation's money. */

@@ -1,5 +1,5 @@
 import { DRESSING_ROOM } from './dressingRoom';
-import { roundNice, SQUAD, TIER_QUALITY, wageFor } from './config';
+import { clubWageFor, difficultyOf, roundNice, SQUAD, TIER_QUALITY, wageFor } from './config';
 import { addMoney, formatMoney } from './finance';
 import { PRESEASON_WEEKS } from './league';
 import { leagueWeeks, NATIONS } from './nations';
@@ -108,9 +108,10 @@ export function askingPrice(state: GameState, p: Player): number {
 }
 
 export function wageDemand(state: GameState, p: Player, renewal = false): number {
-  let w = wageFor(p.rating) * 1.1;
+  let w = clubWageFor(state, p.rating) * 1.1;
   if (p.personality === 'Mercenary') w *= 1.3;
-  if (p.personality === 'Loyal' && renewal) w *= 0.9;
+  // Loyal players give a little back to stay; how much depends on the difficulty's loyalty.
+  if (p.personality === 'Loyal' && renewal) w *= Math.max(0.75, 1 - 0.1 * difficultyOf(state).loyalty);
   if (!renewal) {
     const drop = Math.max(0, playerTier(state) - tierOfPlayer(state, p));
     w *= 1 + drop * 0.15;
@@ -317,7 +318,7 @@ export function releasePlayer(state: GameState, playerId: number): void {
   news(state, `${fullName(p)} released`, 'The player leaves as a free agent.', 'neutral');
 }
 
-function sellPlayer(state: GameState, p: Player, buyerId: number, buyerName: string, fee: number): void {
+export function sellPlayer(state: GameState, p: Player, buyerId: number, buyerName: string, fee: number): void {
   const club = state.clubs[state.playerClubId];
   addMoney(club, 'Player sales', fee);
   if (p.sellOnPct) addMoney(club, 'Transfer fees', -Math.round(fee * (p.sellOnPct / 100)));
@@ -348,13 +349,26 @@ export function acceptBid(state: GameState, bidId: number): string | null {
   return null;
 }
 
-export function rejectBid(state: GameState, bidId: number): void {
+/** Turn a bid down. Returns the bid. `sulk: false` when a follow-up decision handles his mood instead. */
+export function rejectBid(state: GameState, bidId: number, sulk = true): IncomingBid | undefined {
   const bid = state.incomingBids.find((b) => b.id === bidId);
-  if (!bid) return;
+  if (!bid) return undefined;
   const p = state.players[bid.playerId];
   // Ambitious players sulk when a bigger move is blocked.
-  if (p && (p.personality === 'Mercenary' || p.personality === 'Ego')) p.morale = Math.max(5, p.morale - 10);
+  if (sulk && p && (p.personality === 'Mercenary' || p.personality === 'Ego')) p.morale = Math.max(5, p.morale - Math.round(10 * difficultyOf(state).ambition));
   state.incomingBids = state.incomingBids.filter((b) => b.id !== bidId);
+  return bid;
+}
+
+/** League tier of a bidding club; 0 for a club abroad. */
+export function buyerTier(state: GameState, clubId: number): number {
+  if (clubId <= 0) return 0;
+  return state.groups.find((g) => g.clubIds.includes(clubId))?.tier ?? 5;
+}
+
+/** A bid is a big move for the player when it comes from a higher tier or from abroad. */
+export function isBigMove(state: GameState, bid: IncomingBid): boolean {
+  return buyerTier(state, bid.fromClub) < playerTier(state);
 }
 
 /** Ask for more. Up to 15% more is accepted; beyond that the buyer walks away. */

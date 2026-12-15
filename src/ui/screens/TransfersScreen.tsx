@@ -8,7 +8,7 @@ import {
 } from '../../game/scouting';
 import { staffOf } from '../../game/staff';
 import {
-  acceptBid, askingPrice, counterBid, freeAgents, LISTED_PRICE, managerWishlist, ownListed, playerValue, refusesToTalk, rejectBid, setListed, transferListed,
+  acceptBid, askingPrice, counterBid, freeAgents, LISTED_PRICE, managerWishlist, ownListed, playerValue, refusesToTalk, setListed, transferListed,
   underEmbargo, wageDemand, windowOpen, windowText,
 } from '../../game/transfers';
 import type { GameState, Player, Position, ScoutFilters } from '../../game/types';
@@ -19,6 +19,7 @@ import { Negotiation } from '../transfers/Negotiation';
 import { PlayerSheet } from './SquadScreen';
 import { PlayerTable, useTableFilters, type Column } from '../table/PlayerTable';
 import { PlayerHistory } from '../pages/PlayerHistory';
+import { rejectIncomingBid } from '../../game/events';
 import { ageCol, ageFilter, bandCache, moneyCol, moneyFilter, nameCol, ovrCol, ovrFilter, posCol, potCol, potFilter, wageCol, wageFilter } from '../table/columns';
 
 type View = 'market' | 'scouts' | 'offers' | 'history';
@@ -498,8 +499,7 @@ function Offers({ g, update }: ScreenProps) {
                 <button
                   className="btn small"
                   onClick={() => {
-                    rejectBid(g, bid.id);
-                    setMsg(`You turned down ${bid.fromName}.`);
+                    setMsg(rejectIncomingBid(g, bid.id));
                     update();
                   }}
                 >
