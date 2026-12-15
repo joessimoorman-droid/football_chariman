@@ -70,7 +70,8 @@ export function appointManager(state: GameState, managerId: number, wage: number
   const fee = owner ? buyoutFee(m) : 0;
   const old = state.managers[club.managerId];
   const payout = sackPayout(old);
-  if (club.finances.balance < fee + payout) {
+  // A free appointment (a caretaker replaced by a free agent) goes ahead even when you're overdrawn.
+  if (fee + payout > 0 && club.finances.balance < fee + payout) {
     return payout ? `You need ${formatMoney(state, fee + payout)} for the buyout and to pay off ${old.name}.` : `You need ${formatMoney(state, fee)} for the buyout.`;
   }
   if (fee) addMoney(club, 'Manager payouts', -fee);
