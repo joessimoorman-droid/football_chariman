@@ -4,8 +4,13 @@ import type { Fixture, LeagueGroup, NationId, TableRow } from './types';
 
 export const PRESEASON_WEEKS = 2;
 
-/** Double round robin (circle method), spread over the season's league weeks. */
-export function makeFixtures(rng: Rng, clubIds: number[], leagueWeeks: number, nextId: () => number): Fixture[] {
+/**
+ * Round robin (circle method) played `meet` times over, spread over the season's
+ * league weeks. Each cycle swaps home and away, so a club gets every opponent
+ * at home in one cycle and away in the next; with an odd number of meetings the
+ * last cycle's home games are shared out as evenly as the pairings allow.
+ */
+export function makeFixtures(rng: Rng, clubIds: number[], leagueWeeks: number, nextId: () => number, meet = 2): Fixture[] {
   const ids = rng.shuffle([...clubIds]);
   if (ids.length % 2 === 1) ids.push(-1); // bye
   const n = ids.length;
@@ -22,7 +27,9 @@ export function makeFixtures(rng: Rng, clubIds: number[], leagueWeeks: number, n
     rounds.push(pairs);
     rot.splice(1, 0, rot.pop()!);
   }
-  const all = [...rounds, ...rounds.map((pairs) => pairs.map(([a, b]) => [b, a] as [number, number]))];
+  const swapped = rounds.map((pairs) => pairs.map(([a, b]) => [b, a] as [number, number]));
+  const all: [number, number][][] = [];
+  for (let c = 0; c < meet; c++) all.push(...(c % 2 === 0 ? rounds : swapped));
   const total = all.length;
   const fixtures: Fixture[] = [];
   all.forEach((pairs, md) => {

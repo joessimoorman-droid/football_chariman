@@ -36,6 +36,8 @@ export interface TierRule {
   upDirect: number;
   playoff?: PlayoffRule;
   vsUpper?: VsUpperRule;
+  /** How many times clubs in a group play each other (2 = home and away, the default). Small leagues use 3 or 4. */
+  meet?: 2 | 3 | 4;
 }
 
 export interface NationRule {
@@ -43,6 +45,8 @@ export interface NationRule {
   name: string;
   adjective: string;
   language: string;
+  /** Rank among the nations, 1 = strongest. Sets the Continental Champions Cup places (see cups.ts). */
+  rank: number;
   /** Shift on top of the tier's base player quality. */
   strength: number;
   /** Multiplier on TV and sponsor money. */
@@ -64,7 +68,7 @@ const t5 = (name: string, groupNames: [string, string], size: number): TierRule 
 
 export const NATIONS: Record<NationId, NationRule> = {
   ENG: {
-    id: 'ENG', name: 'England', adjective: 'English', language: 'English', strength: 1, money: 1.3, defaultCurrency: '£',
+    id: 'ENG', name: 'England', adjective: 'English', language: 'English', rank: 1, strength: 1, money: 1.3, defaultCurrency: '£',
     cupName: 'Association Challenge Cup',
     tiers: [
       { tier: 1, name: 'Premier Division', groupNames: [''], size: 20, down: 3, upDirect: 0 },
@@ -75,7 +79,7 @@ export const NATIONS: Record<NationId, NationRule> = {
     ],
   },
   ESP: {
-    id: 'ESP', name: 'Spain', adjective: 'Spanish', language: 'Spanish', strength: 1, money: 1.0, defaultCurrency: '€',
+    id: 'ESP', name: 'Spain', adjective: 'Spanish', language: 'Spanish', rank: 3, strength: 1, money: 1.0, defaultCurrency: '€',
     cupName: 'Copa Nacional',
     tiers: [
       { tier: 1, name: 'Primera Liga', groupNames: [''], size: 20, down: 3, upDirect: 0 },
@@ -86,7 +90,7 @@ export const NATIONS: Record<NationId, NationRule> = {
     ],
   },
   GER: {
-    id: 'GER', name: 'Germany', adjective: 'German', language: 'German', strength: 1, money: 1.05, defaultCurrency: '€',
+    id: 'GER', name: 'Germany', adjective: 'German', language: 'German', rank: 4, strength: 1, money: 1.05, defaultCurrency: '€',
     cupName: 'Verbandspokal',
     tiers: [
       { tier: 1, name: 'Erste Liga', groupNames: [''], size: 18, down: 2, upDirect: 0 },
@@ -97,7 +101,7 @@ export const NATIONS: Record<NationId, NationRule> = {
     ],
   },
   ITA: {
-    id: 'ITA', name: 'Italy', adjective: 'Italian', language: 'Italian', strength: 1, money: 1.0, defaultCurrency: '€',
+    id: 'ITA', name: 'Italy', adjective: 'Italian', language: 'Italian', rank: 2, strength: 1, money: 1.0, defaultCurrency: '€',
     cupName: 'Coppa Nazionale',
     tiers: [
       { tier: 1, name: 'Divisione Uno', groupNames: [''], size: 20, down: 3, upDirect: 0 },
@@ -108,7 +112,7 @@ export const NATIONS: Record<NationId, NationRule> = {
     ],
   },
   FRA: {
-    id: 'FRA', name: 'France', adjective: 'French', language: 'French', strength: 0, money: 0.9, defaultCurrency: '€',
+    id: 'FRA', name: 'France', adjective: 'French', language: 'French', rank: 5, strength: 0, money: 0.9, defaultCurrency: '€',
     cupName: 'Coupe Nationale',
     tiers: [
       { tier: 1, name: 'Division Élite', groupNames: [''], size: 18, down: 2, upDirect: 0 },
@@ -119,7 +123,7 @@ export const NATIONS: Record<NationId, NationRule> = {
     ],
   },
   NED: {
-    id: 'NED', name: 'Netherlands', adjective: 'Dutch', language: 'Dutch', strength: -2, money: 0.7, defaultCurrency: '€',
+    id: 'NED', name: 'Netherlands', adjective: 'Dutch', language: 'Dutch', rank: 6, strength: -2, money: 0.7, defaultCurrency: '€',
     cupName: 'Bondsbeker',
     tiers: [
       { tier: 1, name: 'Hoofdklasse', groupNames: [''], size: 18, down: 2, upDirect: 0 },
@@ -130,7 +134,7 @@ export const NATIONS: Record<NationId, NationRule> = {
     ],
   },
   POR: {
-    id: 'POR', name: 'Portugal', adjective: 'Portuguese', language: 'Portuguese', strength: -2, money: 0.65, defaultCurrency: '€',
+    id: 'POR', name: 'Portugal', adjective: 'Portuguese', language: 'Portuguese', rank: 7, strength: -2, money: 0.65, defaultCurrency: '€',
     cupName: 'Taça Nacional',
     tiers: [
       { tier: 1, name: 'Liga Nacional', groupNames: [''], size: 18, down: 2, upDirect: 0 },
@@ -141,7 +145,7 @@ export const NATIONS: Record<NationId, NationRule> = {
     ],
   },
   BEL: {
-    id: 'BEL', name: 'Belgium', adjective: 'Belgian', language: 'Dutch', strength: -3, money: 0.6, defaultCurrency: '€',
+    id: 'BEL', name: 'Belgium', adjective: 'Belgian', language: 'Dutch', rank: 8, strength: -3, money: 0.6, defaultCurrency: '€',
     cupName: 'Beker van België',
     tiers: [
       { tier: 1, name: 'Ereklasse', groupNames: [''], size: 16, down: 2, upDirect: 0 },
@@ -155,13 +159,13 @@ export const NATIONS: Record<NationId, NationRule> = {
 
 export const NATION_IDS = Object.keys(NATIONS) as NationId[];
 
-/** Matchdays a group plays in a season (double round robin). */
-export function matchdays(size: number): number {
-  return size % 2 === 0 ? (size - 1) * 2 : size * 2;
+/** Matchdays a group plays in a season: a full round robin `meet` times over (a bye round each time when the size is odd). */
+export function matchdays(size: number, meet = 2): number {
+  return (size % 2 === 0 ? size - 1 : size) * meet;
 }
 
 export function leagueWeeks(nation: NationId): number {
-  return Math.max(...NATIONS[nation].tiers.map((t) => matchdays(t.size)));
+  return Math.max(...NATIONS[nation].tiers.map((t) => matchdays(t.size, t.meet)));
 }
 
 export function groupLabel(rule: TierRule, groupIndex: number): string {

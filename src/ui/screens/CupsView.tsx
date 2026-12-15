@@ -1,7 +1,6 @@
 import { useState } from 'react';
-import { aggregate, anyClub, countryName, cupStatus, KO_NAMES, nationOf, seasonLabel, tieNote } from '../../game/cups';
+import { aggregate, anyClub, continentalHowItWorks, countryName, cupStatus, KO_NAMES, nationOf, seasonLabel, tieNote } from '../../game/cups';
 import { computeTable } from '../../game/league';
-import { CUPS } from '../../game/config';
 import type { CupRound, CupTie, GameState } from '../../game/types';
 import { Badge, Card } from '../common';
 import { Flag } from '../Flag';
@@ -77,7 +76,6 @@ export function DomesticCupView({ g }: { g: GameState }) {
   );
 }
 
-const HOW_IT_WORKS = `48 clubs from eight nations. The top ${CUPS.continentalDirect} of each top tier go straight into the groups; places 3 to ${CUPS.continentalQualifying} play a two-legged qualifying round for the other 16 places. The top two of each group of four reach two-legged knockout rounds, and the final is one match at a neutral ground. It is played after the league season, with squads frozen until your run ends.`;
 
 /** Shown in the League tab: the Continental Champions Cup groups and knockout rounds. */
 export function ContinentalView({ g }: { g: GameState }) {
@@ -90,7 +88,7 @@ export function ContinentalView({ g }: { g: GameState }) {
       <Card>
         <b>The Continental Champions Cup</b>
         <div className="muted small">
-          {HOW_IT_WORKS} The first edition is played after this season. Winning it is the ultimate goal.
+          {continentalHowItWorks(g.nation)} The first edition is played after this season. Winning it is the ultimate goal.
         </div>
       </Card>
     );
@@ -112,7 +110,7 @@ export function ContinentalView({ g }: { g: GameState }) {
           </div>
         )}
         <div className="muted small">
-          {HOW_IT_WORKS} Winning it is the ultimate goal.
+          {continentalHowItWorks(g.nation)} Winning it is the ultimate goal.
         </div>
       </Card>
       <div className="segmented compact">

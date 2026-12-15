@@ -383,7 +383,10 @@ export function cupStatus(state: GameState, competition: 'cup' | 'continental'):
   }
   const cc = state.continental;
   if (!cc) return 'The first edition is played after this season.';
-  if (!cc.nationOf[id]) return `Not qualified. Finish in the top ${CUPS.continentalQualifying} of the top tier to get in.`;
+  if (!cc.nationOf[id]) {
+    const p = continentalPlaces()[state.nation];
+    return `Not qualified. Finish in the top ${p.direct + p.qualifying} of the top tier to get in.`;
+  }
   if (cc.winner === id) return 'Champions of the continent!';
   const out = exitRound(cc.knockout, id);
   if (out) return exitText(state, out);
@@ -631,6 +634,76 @@ function strengthOf(state: GameState, id: number, idx: Map<number, Player[]>): n
  * at the end of the league season; its matchdays are played as the off-season
  * weeks pass (see offseason.ts).
  */
+export interface ContinentalPlaces {
+  /** Top-tier places that go straight into the group stage. */
+  direct: number;
+  /** Places after those that play the qualifying round. */
+  qualifying: number;
+}
+
+/**
+ * Every nation's Continental Champions Cup places. The base comes from
+ * CUPS.continentalPlaces by nation rank. The qualifying round must fill exactly
+ * the group places the direct entrants leave, so if the base gives too few
+ * qualifiers, extra places go to nations in rank order (one each, round and
+ * round); too many, and the lowest-ranked nations lose them first.
+ */
+export function continentalPlaces(): Record<NationId, ContinentalPlaces> {
+  const byRank = [...NATION_IDS].sort((a, b) => NATIONS[a].rank - NATIONS[b].rank);
+  const out = {} as Record<NationId, ContinentalPlaces>;
+  for (const n of byRank) {
+    const row = CUPS.continentalPlaces.find((r) => NATIONS[n].rank <= r.rank)!;
+    out[n] = { direct: row.direct, qualifying: row.qualifying };
+  }
+  const direct = byRank.reduce((a, n) => a + out[n].direct, 0);
+  const wanted = Math.max(0, 2 * (CUPS.continentalGroupClubs - direct));
+  let qualifying = byRank.reduce((a, n) => a + out[n].qualifying, 0);
+  for (let i = 0; qualifying < wanted; i++, qualifying++) out[byRank[i % byRank.length]].qualifying++;
+  for (let i = byRank.length - 1; qualifying > wanted; i = (i - 1 + byRank.length) % byRank.length) {
+    if (out[byRank[i]].qualifying > 0) {
+      out[byRank[i]].qualifying--;
+      qualifying--;
+    }
+  }
+  return out;
+}
+
+/** Plain words for a nation's places, e.g. "1st and 2nd go straight into the groups, and 3rd plays the qualifying round". */
+export function continentalPlacesText(nation: NationId): string {
+  const p = continentalPlaces()[nation];
+  const places = (from: number, count: number) => {
+    const list = Array.from({ length: count }, (_, i) => ordinal(from + i));
+    return list.length > 1 ? `${list.slice(0, -1).join(', ')} and ${list[list.length - 1]}` : list[0];
+  };
+  const direct = `${places(1, p.direct)} ${p.direct > 1 ? 'go' : 'goes'} straight into the groups`;
+  if (!p.qualifying) return direct;
+  return `${direct}, and ${places(p.direct + 1, p.qualifying)} ${p.qualifying > 1 ? 'play' : 'plays'} the qualifying round`;
+}
+
+function ordinal(n: number): string {
+  const s = n % 100 >= 11 && n % 100 <= 13 ? 'th' : (['th', 'st', 'nd', 'rd'][n % 10] ?? 'th');
+  return `${n}${s}`;
+}
+
+/** How the Continental Champions Cup works, for the cup screen. */
+export function continentalHowItWorks(nation: NationId): string {
+  const all = continentalPlaces();
+  const direct = NATION_IDS.reduce((a, n) => a + all[n].direct, 0);
+  const qualifying = NATION_IDS.reduce((a, n) => a + all[n].qualifying, 0);
+  return (
+    `${direct + qualifying} clubs from ${NATION_IDS.length} nations. The higher a nation's rank, the more places its top tier gets: ` +
+    `${direct} clubs go straight into the groups and ${qualifying} play a two-legged qualifying round for the other ${qualifying / 2} places. ` +
+    `In ${NATIONS[nation].name}, ${continentalPlacesText(nation)}. ` +
+    `The top two of each group of four reach two-legged knockout rounds, and the final is one match at a neutral ground. ` +
+    `It is played after the league season, with squads frozen until your run ends.`
+  );
+}
+
+/**
+ * Set up the Continental Champions Cup from the top tier's final table. Called
+ * at the end of the league season; its matchdays are played as the off-season
+ * weeks pass (see offseason.ts).
+ */
 export function startContinental(state: GameState, rng: Rng, table: TableRow[]): void {
   const cc: ContinentalCup = {
     name: CONTINENTAL_NAME,
@@ -647,20 +720,26 @@ export function startContinental(state: GameState, rng: Rng, table: TableRow[]):
     finish: {},
   };
   state.continental = cc;
-  table.slice(0, CUPS.continentalQualifying).forEach((r, i) => {
-    cc.nationOf[r.clubId] = state.nation;
-    cc.finish[r.clubId] = i + 1;
-  });
+  const places = continentalPlaces();
+  const qualifiers: number[] = [];
+  const enter = (id: number, nation: NationId, place: number) => {
+    cc.nationOf[id] = nation;
+    cc.finish[id] = place;
+    if (place > places[nation].direct) qualifiers.push(id);
+  };
+  const mine = places[state.nation];
+  table.slice(0, mine.direct + mine.qualifying).forEach((r, i) => enter(r.clubId, state.nation, i + 1));
   for (const nation of NATION_IDS) {
     if (nation === state.nation) continue;
-    for (let place = 1; place <= CUPS.continentalQualifying; place++) cc.finish[createForeignClub(state, rng, cc, nation, place)] = place;
+    const p = places[nation];
+    for (let place = 1; place <= p.direct + p.qualifying; place++) enter(createForeignClub(state, rng, cc, nation, place), nation, place);
   }
 
-  // Qualifying round: 3rd and 4th are seeded against 5th and 6th, never two clubs from one nation. The seeded club hosts the second leg.
-  const ids = Object.keys(cc.finish).map(Number);
-  const seeded = ids.filter((id) => cc.finish[id] > CUPS.continentalDirect && cc.finish[id] <= 4);
-  const unseeded = ids.filter((id) => cc.finish[id] > 4);
-  const pairs = pairUp(rng, seeded, unseeded, (a, b) => cc.nationOf[a] !== cc.nationOf[b]);
+  // Qualifying round: the stronger half is seeded against the weaker half, never two clubs from one nation. The seeded club hosts the second leg.
+  const idx = squadIndex(state);
+  const byStrength = [...qualifiers].sort((a, b) => strengthOf(state, b, idx) - strengthOf(state, a, idx));
+  const half = byStrength.length / 2;
+  const pairs = pairUp(rng, byStrength.slice(0, half), byStrength.slice(half), (a, b) => cc.nationOf[a] !== cc.nationOf[b]);
   cc.knockout.push({
     name: KO_NAMES[0],
     weeks: KO_STEPS[0],
@@ -672,7 +751,7 @@ export function startContinental(state: GameState, rng: Rng, table: TableRow[]):
   const club = state.clubs[me];
   if (cc.nationOf[me]) {
     const place = cc.finish[me];
-    if (place <= CUPS.continentalDirect) {
+    if (place <= mine.direct) {
       addNews(state, `Into the ${CONTINENTAL_NAME}!`, `Finishing ${ordinalWord(place)} puts ${club.name} straight into the group stage, which starts once the qualifying round is played.`, 'good');
     } else {
       addMoney(club, 'Prize money', CUPS.continental.qualifying);
@@ -689,7 +768,7 @@ export function startContinental(state: GameState, rng: Rng, table: TableRow[]):
 }
 
 function ordinalWord(n: number): string {
-  return ['first', 'second', 'third', 'fourth', 'fifth', 'sixth'][n - 1] ?? `${n}th`;
+  return ['first', 'second', 'third', 'fourth', 'fifth', 'sixth', 'seventh', 'eighth'][n - 1] ?? ordinal(n);
 }
 
 /** Pairs every club in a with one in b, keeping to the rule where the draw allows. */
@@ -719,7 +798,7 @@ function createForeignClub(state: GameState, rng: Rng, cc: ContinentalCup, natio
   let town = townName(rng, nation);
   for (let i = 0; i < 20 && taken.has(town); i++) town = townName(rng, nation);
   const name = clubName(rng, nation, town);
-  const quality = TIER_QUALITY[1] + NATIONS[nation].strength + [4, 2, 0, -1, -2, -3][place - 1] + rng.normal() * 2;
+  const quality = TIER_QUALITY[1] + NATIONS[nation].strength + ([4, 2, 0, -1, -2, -3][place - 1] ?? -4) + rng.normal() * 2;
   const managerId = state.nextId++;
   cc.foreignManagers[managerId] = createManager(rng, managerId, nation, quality + rng.normal() * 4, worldNames(state));
   const primary = rng.pick(KIT_COLOURS);
@@ -865,7 +944,8 @@ export function finishContinental(state: GameState, rng: Rng): void {
 }
 
 function afterQualifying(state: GameState, rng: Rng, cc: ContinentalCup): void {
-  const direct = Object.keys(cc.finish).map(Number).filter((id) => cc.finish[id] <= CUPS.continentalDirect);
+  const qualified = new Set(cc.knockout[0].ties.flatMap((t) => [t.home, t.away]));
+  const direct = Object.keys(cc.finish).map(Number).filter((id) => !qualified.has(id));
   const through = cc.knockout[0].ties.map((t) => t.winner!);
   const me = state.playerClubId;
   const mine = playerTieIn(cc.knockout[0], me);
