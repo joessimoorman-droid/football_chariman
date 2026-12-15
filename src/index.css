@@ -779,3 +779,33 @@ table.history-table .season-cell { white-space: nowrap; font-weight: 700; }
 table.history-table tr.current td { background: #f8fafc; }
 table.history-table tr.mine td { background: color-mix(in srgb, var(--kit1) 14%, white); font-weight: 600; }
 table.history-table tfoot td { font-weight: 900; border-top: 2px solid var(--line); }
+
+/* Achievements */
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.ach-total { display: flex; align-items: baseline; gap: 8px; margin-bottom: 8px; }
+.ach-total strong { font-size: 1.5rem; font-weight: 900; }
+.ach-note { margin-top: 10px; }
+.ach-group { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.ach-group .muted { font-size: 0.85rem; font-weight: 700; }
+.ach-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 12px; }
+.ach-list li { display: flex; gap: 10px; align-items: flex-start; }
+.ach-mark { font-size: 1.3rem; line-height: 1.1; color: #cbd5e1; width: 24px; text-align: center; flex-shrink: 0; }
+.ach-list li.earned .ach-mark { color: var(--warn); }
+.ach-name { font-weight: 800; color: var(--muted); }
+.ach-list li.earned .ach-name { color: var(--ink); }
+.ach-how { font-size: 0.88rem; color: var(--muted); line-height: 1.35; }
+.ach-where { font-size: 0.78rem; font-weight: 700; color: var(--good); margin-top: 2px; }
+.ach-banner {
+  position: fixed; top: calc(10px + env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); z-index: 70;
+  width: calc(100% - 24px); max-width: 420px; display: flex; align-items: center; gap: 12px; text-align: left;
+  background: #0f172a; color: #fff; border: 0; border-radius: 16px; padding: 12px 14px;
+  box-shadow: 0 12px 32px rgba(15,23,42,0.35); animation: ach-drop 0.25s ease-out;
+}
+@keyframes ach-drop { from { transform: translate(-50%, -24px); opacity: 0; } to { transform: translate(-50%, 0); opacity: 1; } }
+.ach-banner-star { font-size: 1.8rem; line-height: 1; color: var(--warn); }
+.ach-banner-text { display: flex; flex-direction: column; min-width: 0; }
+.ach-banner-top { font-size: 0.72rem; font-weight: 800; text-transform: uppercase; letter-spacing: 0.08em; opacity: 0.75; }
+.ach-banner-how { font-size: 0.82rem; opacity: 0.85; }
+.ach-card { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.ach-card .btn { flex-shrink: 0; }
+@media (prefers-reduced-motion: reduce) { .ach-banner { animation: none; } }

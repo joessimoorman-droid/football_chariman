@@ -58,6 +58,8 @@ export interface Player {
   region: string;
   /** In the player club's youth academy rather than the first team. */
   academy?: boolean;
+  /** Came through the player club's academy and was promoted to its first team. */
+  homegrown?: boolean;
   /** Put up for sale by their club: on the public transfer list at a lower price. */
   listed?: boolean;
   /** Season they became a free agent; long-unsigned free agents retire. */
@@ -603,6 +605,22 @@ export interface GameState {
   dressingRoom?: DressingRoom;
   /** Records kept for the career summary (see career.ts). Missing in older saves; built on first use. */
   record?: CareerRecord;
+  /** Achievements earned in this career and what they need remembered (see achievements.ts). Missing in older saves; built on first use. */
+  achievements?: CareerAchievements;
+}
+
+/** Achievements as one career sees them. The chairman profile keeps the ones earned across all careers (see profile.ts). */
+export interface CareerAchievements {
+  /** Achievement id -> when it was earned in this career. */
+  earned: Record<string, { season: number; week: number }>;
+  /** The club has taken a bank loan at some point. */
+  tookLoan?: boolean;
+  /** Season in which the chairman last refused the board's request to resign. */
+  refusedResign?: number;
+  /** Season in which the club was bottom of its league at the halfway point. */
+  bottomAtHalfway?: number;
+  /** The manager in charge and since when (season*100+week), to see how long the chairman stands by him. */
+  manager?: { id: number; since: number };
 }
 
 /** A club legend: totals for one player across their seasons at the chairman's club. */

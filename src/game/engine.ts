@@ -4,6 +4,7 @@ import {
   formatWage,
 } from './finance';
 import { computeTable, makeFixtures, PRESEASON_WEEKS, tierRule } from './league';
+import { checkAchievements, noteMatch, noteResignRefused } from './achievements';
 import { recordMatch, recordSeasonEnd, recordSeasonRollover } from './career';
 import { applyMatchToPlayers, prepareSide, simulateMatch, type Side } from './match';
 import { leagueWeeks, NATIONS, promotedCount } from './nations';
@@ -336,6 +337,7 @@ export function playWeek(state: GameState): WeekReport {
 
   if (state.week >= state.seasonWeeks) endSeason(state);
   else windowAlerts(state, wasOpen);
+  checkAchievements(state);
   return { playerMatch, groupResults };
 }
 
@@ -367,6 +369,7 @@ export function playMidweek(state: GameState): WeekReport {
   const cup = playCupTies(state, rng, idx);
   state.midweekPlayed = state.season * 100 + state.week;
   state.rngState = rng.state;
+  checkAchievements(state);
   return { playerMatch: cup.playerMatch, groupResults: cup.results };
 }
 
@@ -469,6 +472,7 @@ export function reportPlayerMatch(state: GameState, m: MatchResult, competition?
   const them = home ? m.awayGoals : m.homeGoals;
   const opp = anyClub(state, home ? m.away : m.home);
   recordMatch(state, m, competition, neutral);
+  noteMatch(state, m, competition);
   const verb = us > them ? 'beat' : us < them ? 'lost to' : 'drew with';
   const score = `${us}-${them}`;
   const scorers = m.events
@@ -757,6 +761,7 @@ export function playOffseasonMatch(state: GameState): WeekReport {
   state.rngState = rng.state;
   if (!offseasonMatchNow(state)) playOffseasonWeek(state);
   windowAlerts(state, wasOpen);
+  checkAchievements(state);
   return { playerMatch: res.playerMatch, groupResults: res.results };
 }
 
@@ -789,6 +794,7 @@ export function playOffseasonWeek(state: GameState): WeekReport {
   state.rngState = rng.state;
   windowAlerts(state, wasOpen);
   if (offseasonOver(state)) addNews(state, 'Pre-season is here', `The off-season is over. Season ${state.season + 1}/${String(state.season + 2).slice(2)} can start.`, 'neutral');
+  checkAchievements(state);
   return { playerMatch: cc.playerMatch ?? po.playerMatch, groupResults: [...po.results, ...cc.results] };
 }
 
@@ -837,6 +843,8 @@ export function beginNextSeason(state: GameState): void {
 
   // The continental cup is finished before the next season; its foreign squads are no longer needed.
   finishContinental(state, rng);
+  // Last look at the finished season (its cups, its final table) before it is cleared away.
+  checkAchievements(state);
   recordSeasonRollover(state);
   if (state.continental) {
     state.continental.foreignPlayers = {};
@@ -982,6 +990,7 @@ export function beginNextSeason(state: GameState): void {
     addNews(state, 'Contracts ending this season', ending, 'neutral');
     pushAlert(state, 'contract', 'Contracts ending this season', ending, 'neutral');
   }
+  checkAchievements(state);
 }
 
 /** First-team players (loaned-out ones included) whose contracts end this summer. */
@@ -1117,6 +1126,7 @@ export function refuseResignation(state: GameState): void {
   state.resignRequest = false;
   state.resignCooldown = state.season * 100 + state.week + 12;
   state.boardTrust = Math.min(100, state.boardTrust + 5);
+  noteResignRefused(state);
 }
 
 /** Step down: the career ends with a summary. */

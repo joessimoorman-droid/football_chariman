@@ -1,3 +1,4 @@
+import { mergeProfiles, readProfile, type ChairmanProfile } from './profile';
 import type { GameState } from './types';
 
 // Saves live on the device in IndexedDB, with a few slots. If IndexedDB is not
@@ -13,6 +14,7 @@ const DB_NAME = 'football-chairman';
 const STORE = 'saves';
 export const SLOTS = [1, 2, 3];
 export const BACKUP_FORMAT = 'football-chairman-save';
+const PROFILE_KEY = 'profile';
 
 export interface SaveMeta {
   slot: number;
@@ -231,18 +233,37 @@ export async function storeCloudCopy(game: GameState, slot: number, leagueName: 
   await setSyncRecord(slot, { careerId: game.careerId!, rev, changes: game.changes ?? 0 });
 }
 
+/** The chairman profile: achievements across all careers on this device. Empty if there is none yet. */
+export async function loadProfile(): Promise<ChairmanProfile> {
+  return readProfile(await get<unknown>(PROFILE_KEY));
+}
+
+export async function saveProfile(profile: ChairmanProfile): Promise<void> {
+  await run<void>(
+    'readwrite',
+    (s) => {
+      s.put(profile, PROFILE_KEY);
+    },
+    () => {
+      memory.set(PROFILE_KEY, structuredClone(profile));
+    },
+  );
+}
+
 /** A backup file the player can keep outside the browser. */
 export async function exportSave(slot: number): Promise<{ fileName: string; text: string } | undefined> {
   const [game, meta] = await Promise.all([get<GameState>(`game-${slot}`), get<SaveMeta>(`meta-${slot}`)]);
   if (!game || !meta) return undefined;
-  const text = JSON.stringify({ format: BACKUP_FORMAT, version: 1, meta, game });
+  // The chairman profile rides along, so a restore on a wiped device brings the achievements back.
+  const profile = await loadProfile().catch(() => undefined);
+  const text = JSON.stringify({ format: BACKUP_FORMAT, version: 1, meta, game, profile });
   const safe = meta.clubName.replace(/[^\w-]+/g, '-').replace(/^-|-$/g, '') || 'club';
   return { fileName: `football-chairman-${safe}-season-${meta.season}-week-${meta.week + 1}.json`, text };
 }
 
 /** Reads a backup file into the given empty slot. Returns the restored card. */
 export async function importSave(text: string, slot: number): Promise<SaveMeta> {
-  let data: { format?: string; meta?: SaveMeta; game?: GameState };
+  let data: { format?: string; meta?: SaveMeta; game?: GameState; profile?: unknown };
   try {
     data = JSON.parse(text);
   } catch {
@@ -257,5 +278,6 @@ export async function importSave(text: string, slot: number): Promise<SaveMeta> 
   const others = await listSaves();
   if (!game.careerId || others.some((m) => m.slot !== slot && m.careerId === game.careerId)) game.careerId = newCareerId();
   await saveGame(game, data.meta.leagueName);
+  if (data.profile) await saveProfile(mergeProfiles(await loadProfile(), readProfile(data.profile)));
   return metaFor(game, data.meta.leagueName);
 }

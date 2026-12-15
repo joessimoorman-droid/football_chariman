@@ -64,6 +64,7 @@ export function promoteToFirstTeam(state: GameState, playerId: number): string |
   if (!p?.academy || p.loan) return null;
   if (firstTeamOf(state).length >= SQUAD.maxSize) return `The first team is full (${SQUAD.maxSize}). Sell or release someone first.`;
   p.academy = false;
+  p.homegrown = true;
   p.wage = Math.max(p.wage, Math.round(clubWageFor(state, p.rating) * 0.7));
   p.contractYears = Math.max(p.contractYears, 3);
   setExpectations(firstTeamOf(state));

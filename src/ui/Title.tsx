@@ -7,6 +7,8 @@ import { deleteSave, importSave, listSaves, storageIsPersistent, type SaveMeta }
 import { downloadSlot } from './backup';
 import { textOn } from './common';
 import { GameVersion } from './GameVersion';
+import { AchievementsButton } from './Achievements';
+import { refreshProfile } from './profileStore';
 
 export function Title({ onNew, onLoad, cloudBusy }: { onNew: (slot: number) => void; onLoad: (slot: number) => void; cloudBusy: Promise<unknown> }) {
   const cloud = useCloud();
@@ -84,6 +86,8 @@ export function Title({ onNew, onLoad, cloudBusy }: { onNew: (slot: number) => v
       const meta = await importSave(await file.text(), freeSlot);
       setMessage(`Restored ${meta.clubName}, season ${meta.season}/${String(meta.season + 1).slice(2)}, week ${meta.week + 1}.`);
       setError(null);
+      // The backup may have brought achievements with it.
+      refreshProfile();
     } catch (e) {
       setError(e instanceof Error ? e.message : 'That backup could not be restored.');
     }
@@ -273,6 +277,7 @@ export function Title({ onNew, onLoad, cloudBusy }: { onNew: (slot: number) => v
         ) : (
           <div className="notice">All 3 save slots are in use. Delete one to start a new career or restore a backup.</div>
         )}
+        <AchievementsButton />
       </div>
       <p className="fineprint">
         Fictional clubs and players in real countries.{' '}
