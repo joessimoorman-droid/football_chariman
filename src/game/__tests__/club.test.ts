@@ -103,6 +103,26 @@ describe('sponsors and loans', () => {
     expect(s.news.some((n) => n.title === 'Forced sale')).toBe(true);
     expect(firstTeamOf(s).length).toBeLessThan(squadBefore + 1);
   });
+
+  it('warns in advance and pops up an alert before and when the board forces a sale', () => {
+    const s = newGame();
+    playerClub(s).finances.balance = -50_000_000;
+    const seen: string[] = [];
+    let soldWeek = -1;
+    for (let i = 0; i < 17 && s.phase === 'season'; i++) {
+      playWeek(s);
+      for (const a of s.alerts ?? []) if (a.kind === 'finance') seen.push(a.title);
+      if (soldWeek < 0 && (s.alerts ?? []).some((a) => a.title === 'Forced sale')) soldWeek = s.overdraftWeeks;
+      s.alerts = [];
+    }
+    expect(seen[0]).toBe('The club is in the red');
+    expect(seen).toContain('Transfer embargo');
+    expect(seen).toContain('Forced sale in 4 weeks');
+    expect(seen).toContain('Final warning: forced sale next week');
+    expect(seen).toContain('Forced sale');
+    expect(seen.indexOf('Final warning: forced sale next week')).toBeLessThan(seen.indexOf('Forced sale'));
+    expect(soldWeek).toBe(16);
+  });
 });
 
 describe('managers', () => {

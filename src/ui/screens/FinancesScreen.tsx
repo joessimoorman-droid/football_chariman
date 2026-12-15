@@ -1,10 +1,10 @@
 import { useState } from 'react';
-import { FORCED_SALE_AFTER_WEEKS, formatMoney, formatWage, playerClub } from '../../game/engine';
+import { formatMoney, formatWage, playerClub } from '../../game/engine';
 import { COST_GUIDE, COST_HELP, recentChange, recentWeeks, weeklyBudget, type Health } from '../../game/budget';
 import { incomeOf, INCOME_KEYS, SPEND_KEYS, spendOf } from '../../game/finance';
 import type { FinanceWeek } from '../../game/types';
 import { loanLimit, loanRate, loanTerms, MAX_LOANS, payOffCost, payOffLoan, takeLoan } from '../../game/money';
-import { EMBARGO_AFTER_WEEKS } from '../../game/transfers';
+import { OverdraftNotice } from '../OverdraftNotice';
 import { Card, Sheet, Stepper } from '../common';
 import type { ScreenProps } from '../GameShell';
 
@@ -335,21 +335,6 @@ function TrendCard({ g }: { g: ScreenProps['g'] }) {
       )}
       <p className="fineprint" style={{ marginTop: 6 }}>Home weeks bring matchday money, so weeks often swing between profit and loss. The average is what counts.</p>
     </Card>
-  );
-}
-
-function OverdraftNotice({ g }: { g: ScreenProps['g'] }) {
-  const w = g.overdraftWeeks;
-  const toEmbargo = EMBARGO_AFTER_WEEKS - w;
-  const toSale = FORCED_SALE_AFTER_WEEKS - (w % FORCED_SALE_AFTER_WEEKS);
-  return (
-    <div className="notice bad">
-      <b>In the red for {w} week{w === 1 ? '' : 's'}.</b> You pay interest every week.{' '}
-      {toEmbargo > 0
-        ? `In ${toEmbargo} more week${toEmbargo === 1 ? '' : 's'} the league bans you from buying players.`
-        : `You can't buy players until the balance is positive.`}{' '}
-      {`If it lasts ${toSale} more week${toSale === 1 ? '' : 's'}, the board sells your most valuable player.`}
-    </div>
   );
 }
 

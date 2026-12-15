@@ -18,6 +18,7 @@ import { MatchFlow } from '../match/MatchFlow';
 import { ResultsList } from '../match/ResultsList';
 import { SeasonEnd } from '../SeasonEnd';
 import { GameVersion } from '../GameVersion';
+import { OverdraftNotice } from '../OverdraftNotice';
 import { Sheet } from '../common';
 import { windowStatus } from '../../game/transfers';
 import type { GameState } from '../../game/types';
@@ -89,6 +90,7 @@ export function HomeScreen({ g, update, goTo, onBusy }: ScreenProps & { goTo: (t
   return (
     <div className="stack home-grid">
       <div className="home-main">
+        {club.finances.balance < 0 && <OverdraftNotice g={g} onFix={() => goTo('finances')} />}
         {offNow && <CupMatchCard g={g} m={offNow} />}
         {offseason && !offseasonOver(g) && !g.resignRequest && !g.events?.pending && (
           <div className="continue-row">
