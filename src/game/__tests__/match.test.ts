@@ -41,11 +41,12 @@ describe('cards', () => {
   });
 
   it('weakens the side that goes down to ten men', () => {
+    // An early red card is rare (about 150 in 9,000 matches), so pool four generated worlds to keep the seed's luck out of it.
     let gd = 0;
     let n = 0;
     let baseGd = 0;
     let base = 0;
-    for (const r of results) {
+    for (const r of [results, ...[1, 2, 3].map((seed) => playMany(newGame(seed), 9000))].flat()) {
       const reds = r.events.filter((e) => e.type === 'red');
       if (reds.length === 0) {
         baseGd += r.homeGoals - r.awayGoals;

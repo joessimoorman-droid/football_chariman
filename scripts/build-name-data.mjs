@@ -19,11 +19,11 @@ import { fileURLToPath } from 'node:url';
 const DATASET_VERSION = 'v2026.10';
 const OUT = join(dirname(fileURLToPath(import.meta.url)), '..', 'src', 'game', 'nameData', 'onomaverse.json');
 
-// The 8 playable nations, then the countries "Rest of World" players come from.
-const MAIN = ['GB', 'ES', 'DE', 'IT', 'FR', 'NL', 'PT', 'BE'];
+// The playable nations' countries (Scotland uses GB), then the countries "Rest of World" players come from.
+const MAIN = ['GB', 'ES', 'DE', 'IT', 'FR', 'NL', 'PT', 'BE', 'CZ', 'TR', 'NO', 'GR', 'AT', 'PL'];
 const ROW = [
-  'BR', 'AR', 'UY', 'CO', 'MX', 'CL', 'PE', 'US', 'CA', 'IE', 'CH', 'AT', 'DK', 'SE', 'NO', 'FI',
-  'PL', 'CZ', 'HR', 'GR', 'AL', 'TR', 'RU', 'NG', 'GH', 'CM', 'ZA', 'MA', 'DZ', 'TN', 'EG',
+  'BR', 'AR', 'UY', 'CO', 'MX', 'CL', 'PE', 'US', 'CA', 'IE', 'CH', 'DK', 'SE', 'FI',
+  'HR', 'AL', 'RU', 'NG', 'GH', 'CM', 'ZA', 'MA', 'DZ', 'TN', 'EG',
 ];
 const CAPS = {
   main: { m: 500, f: 150, s: 700 },
@@ -48,6 +48,12 @@ const LOCAL_ORIGINS = {
   NL: ['dutch', 'frisian', 'flemish', 'low german'],
   PT: ['portuguese', 'galician', 'iberian'],
   BE: ['dutch', 'flemish', 'french', 'walloon', 'belgian', 'frisian', 'german'],
+  CZ: ['czech', 'slavic', 'bohemian', 'moravian', 'slovak', 'german'],
+  TR: ['turkish', 'turkic', 'arabic', 'persian', 'ottoman', 'kurdish'],
+  NO: ['norwegian', 'norse', 'scandinavian', 'danish', 'swedish', 'old norse'],
+  GR: ['greek', 'byzantine', 'hellenic'],
+  AT: ['german', 'austrian', 'bavarian', 'slavic', 'hungarian', 'czech', 'croatian', 'slovene'],
+  PL: ['polish', 'slavic', 'silesian', 'kashubian'],
 };
 const FOREIGN_FACTOR = 0.35;
 // A name 40 times more common in another country counts as foreign here.
@@ -61,6 +67,77 @@ const BLOCK = {
   IT: { s: ['Mariño'] },
   DE: { s: ['Bruder'] },
   BR: { s: ['Sillva', 'Santtos'] },
+};
+
+// The countries added for the 15-nation game (Scotland uses GB). Their source
+// lists are thinner and noisier than the first 8, so they get extra cleaning.
+const NEWER = new Set(['CZ', 'TR', 'NO', 'GR', 'AT', 'PL']);
+
+// Surnames that turn up across many countries' lists at similar shares, a
+// spill-over artifact in the source rather than local names. Dropped in NEWER.
+const NOISE = new Set([
+  'Groß', 'Schmid', 'Filippi', 'Vasile', 'Popa', 'Angelo', 'Hassan', 'Kar', 'Matta', 'Rain', 'Maurer', 'Moro', 'Didi', 'Power',
+  'Viola', 'Zhao', 'Dia', 'Zheng', 'Duma', 'Bruce', 'Santo', 'Seven', 'Hale', 'Michele', 'Zidan', 'Lydia', 'Ali', 'Singh', 'Ahmed',
+  'Gujjar', 'Deva', 'Waqas', 'Zara', 'Haidar', 'Jana', 'Agha', 'Tarek', 'Babul', 'Mariam', 'Fall', 'Ayman', 'Loi', 'Gori', 'Amen',
+  'Ayesha', 'Warda', 'Almasry', 'Damato', 'Dib', 'Kandil', 'Ugwu', 'Persson', 'Falk', 'Nichols', 'Gharib', 'Caroline', 'Parra',
+  'Shukla', 'Stephenson', 'Torre', 'Pisani', 'Tyler', 'Baxter', 'Sahoo', 'Dev', 'Glover', 'Horton', 'Neira', 'Ouni', 'Rahma',
+  'Townsend', 'Abba', 'Castellano', 'Enrique', 'Faria', 'Garner', 'Greene', 'Kwong', 'Manar', 'Mancilla', 'Manzano', 'Osullivan',
+  'Pagani', 'Ranya', 'Raymond', 'Fatah', 'Okon', 'Granata', 'Donati', 'Shehab', 'Mosaad', 'Kalu', 'Sabatino', 'Trevisan', 'Morton',
+  'Bowen', 'Yasser',
+]);
+// Turkish names in the same artifact: noise everywhere but Turkey.
+const NOISE_TR = new Set(['Işık', 'Akyıldız', 'Memiş', 'Arıkan', 'Kavak', 'Peker', 'Taşçı', 'Avşar', 'Uygun', 'Dağlı', 'Yanık', 'Ertaş', 'Selçuk', 'Terzi']);
+
+// Given names to drop in NEWER: nicknames (football lists use the full name),
+// spellings from another language, and other countries' names.
+const BLOCK_GIVEN = {
+  CZ: ['Honza', 'Jirka', 'Ondra', 'Vojta', 'Kuba', 'Jarda', 'Mirek', 'Tom', 'Dan', 'Vašek', 'Standa', 'Kamal', 'Peter', 'Simon', 'Michael'],
+  PL: ['Tomek', 'Bartek', 'Kuba', 'Wojtek', 'Przemek', 'Maciek', 'Darek', 'Jarek', 'Krzysiek', 'Sławek', 'Piotrek', 'Arek', 'Mirek', 'Zbyszek', 'Grzesiek', 'Janek', 'Waldek', 'Jurek', 'Irek', 'Ala', 'Radek', 'Kamal'],
+  TR: ['Mohamed', 'Ahmed', 'Mourad', 'Hassan', 'Hussein', 'Omar', 'Fathi', 'Mahmoud', 'Kamal', 'Yasser', 'Salah', 'Shaban'],
+  NO: ['Krzysztof', 'Maximilian', 'Hakan', 'Przemek', 'Faysal', 'Ayoub', 'Mirosław', 'Rudolf', 'Ghassan', 'Adeel', 'Wahab', 'Zahir', 'Nazmi', 'Josip', 'Mikel', 'Olaf', 'Daniel', 'Christian', 'Thomas'],
+  GR: ['John', 'George', 'Chris', 'Xristos', 'Muhammad', 'Mohamed', 'Adeel', 'Mikel', 'Nazmi', 'Hakan', 'Hilmi', 'Cihat', 'Cahit', 'Manzoor', 'Gökhan', 'Elias', 'Panos'],
+  AT: ['Gabriele', 'Christophe', 'Philippe', 'Chris', 'Alex', 'Rene'],
+};
+
+// Letters the source drops in some countries ("Tomas", "Yilmaz", "Pawel").
+const ACCENTS_NEWER = {
+  CZ: { Tomas: 'Tomáš', Lukas: 'Lukáš', Vladimir: 'Vladimír', Jiri: 'Jiří', Frantisek: 'František', Stepan: 'Štěpán' },
+  PL: { Pawel: 'Paweł', Lukasz: 'Łukasz', Rafal: 'Rafał', Michal: 'Michał', Jozef: 'Józef', Slawomir: 'Sławomir', Jaroslaw: 'Jarosław', Przemyslaw: 'Przemysław', Radoslaw: 'Radosław', Stanislaw: 'Stanisław', Wieslaw: 'Wiesław' },
+  TR: { Yilmaz: 'Yılmaz', Celik: 'Çelik', Sahin: 'Şahin', Aydin: 'Aydın', Yildirim: 'Yıldırım', Dogan: 'Doğan', Kilic: 'Kılıç', Gul: 'Gül', Sari: 'Sarı', Akin: 'Akın', Omer: 'Ömer', Yasar: 'Yaşar', Ibrahim: 'İbrahim', Ismail: 'İsmail', Ozturk: 'Öztürk', Ozdemir: 'Özdemir', Ismet: 'İsmet', Irfan: 'İrfan', Ilyas: 'İlyas', Ihsan: 'İhsan', Cetin: 'Çetin', Tarik: 'Tarık', Ince: 'İnce' },
+  NO: { Bjorn: 'Bjørn', Oyvind: 'Øyvind', Hakon: 'Håkon' },
+};
+
+// Polish and Czech surnames have women's forms (Kowalska, Nováková) that the
+// source lists beside the men's. Only men are generated, so those are dropped.
+function isWomensSurname(cc, name) {
+  if (cc === 'PL') return /(ska|cka|dzka)$/.test(name);
+  if (cc === 'CZ') return /ová$/.test(name) || /[^aeiouy]á$/.test(name);
+  return false;
+}
+
+// Common surnames and men's given names added by hand where the
+// source list is too short or mostly noise once cleaned. They are weighted in
+// list order, from 60% of the country's most common name down to about 5% of it.
+const EXTRA = {
+  CZ: {
+    m: ['Jakub', 'Adam', 'Matyáš', 'Tobiáš', 'Šimon', 'Ondřej', 'Kryštof', 'Vít', 'Jonáš', 'Eduard', 'Bohumil', 'Oldřich', 'Přemysl', 'Boris', 'Hynek', 'Vilém', 'Arnošt', 'Bořek', 'Kamil', 'Erik', 'Matouš', 'Sebastián', 'Alexandr', 'Denis', 'Oskar', 'Marián', 'Mikuláš', 'Richard', 'Hubert', 'Lubor', 'Ctibor', 'Bedřich', 'Svatopluk', 'Radovan', 'Igor', 'Leoš', 'Otakar', 'Emil', 'Benedikt', 'Radoslav', 'Bronislav', 'Lukáš', 'Michal', 'Tomáš', 'Vojtěch', 'Jindřich', 'Vladislav', 'Matěj', 'Dalibor', 'Robin', 'Marcel', 'Rostislav'],
+    s: ['Novák', 'Svoboda', 'Novotný', 'Dvořák', 'Černý', 'Procházka', 'Kučera', 'Veselý', 'Horák', 'Němec', 'Marek', 'Pokorný', 'Pospíšil', 'Hájek', 'Král', 'Jelínek', 'Růžička', 'Beneš', 'Fiala', 'Sedláček', 'Doležal', 'Zeman', 'Kolář', 'Navrátil', 'Čermák', 'Vaněk', 'Urban', 'Blažek', 'Kříž', 'Kovář', 'Kratochvíl', 'Bartoš', 'Vlček', 'Polák', 'Musil', 'Kopecký', 'Šimek', 'Konečný', 'Malý', 'Holub', 'Štěpánek', 'Kadlec', 'Dostál', 'Soukup', 'Šťastný', 'Mareš', 'Moravec', 'Sýkora', 'Tichý', 'Valenta', 'Vávra', 'Matoušek', 'Bláha', 'Říha', 'Ševčík', 'Bureš', 'Hrubý', 'Mašek', 'Pavlík', 'Dušek', 'Janda', 'Hrdina', 'Mach', 'Staněk', 'Brabec', 'Pešek', 'Zelenka', 'Holý', 'Kašpar', 'Hruška', 'Řezníček', 'Kovařík', 'Šebek', 'Hanák', 'Vojtek', 'Toman', 'Kubíček', 'Švec', 'Lukeš', 'Stejskal', 'Bednář', 'Charvát', 'Štěpán', 'Hladík', 'Jaroš', 'Petrů', 'Strnad', 'Mikeš', 'Paur', 'Vacek', 'Kalina', 'Vojáček', 'Vlach', 'Pech', 'Ryba', 'Šindelář', 'Sládek', 'Klíma', 'Kos', 'Hora', 'Krátký', 'Rybář', 'Skála', 'Suchý', 'Šafránek', 'Liška', 'Vrba', 'Kubiš', 'Jeřábek', 'Dlouhý', 'Zelený', 'Kopal', 'Kovač', 'Hrabě', 'Prokop', 'Havlík', 'Pešta', 'Chalupa', 'Sedlák', 'Kraus', 'Fišer', 'Tůma', 'Hudec', 'Machala', 'Mrázek', 'Krejčík', 'Formánek', 'Šulc', 'Petrák', 'Vojtíšek', 'Pilař', 'Koubek', 'Bezděk', 'Ondráček', 'Kaiser', 'Bílek', 'Rada', 'Hejda', 'Vyskočil', 'Kovanda', 'Brož', 'Lacina', 'Hynek', 'Šmíd', 'Zahradník', 'Kostka', 'Kolečko', 'Polívka', 'Vojta', 'Dvorský', 'Kuchař', 'Holeček', 'Pokorák', 'Mráz', 'Rychlík', 'Žák'],
+  },
+  NO: {
+    m: ['Ole', 'Jonas', 'Magnus', 'Sander', 'Henrik', 'Emil', 'Mathias', 'Tobias', 'Sindre', 'Håkon', 'Torbjørn', 'Vegard', 'Sivert', 'Even', 'Halvor', 'Eivind', 'Jørgen', 'Kjetil', 'Øystein', 'Tor', 'Arne', 'Hans', 'Jon', 'Kristoffer', 'Sondre', 'Aksel', 'Eskil', 'Ulrik', 'Vetle', 'Sigurd', 'Herman', 'Petter', 'Gaute', 'Joakim', 'Simen', 'Ståle', 'Erlend', 'Torstein', 'Amund', 'Mats', 'Bendik', 'Brage', 'Edvard', 'Fredrik', 'Gustav', 'Halvard', 'Harald', 'Iver', 'Jakob', 'Jens', 'Johannes', 'Kasper', 'Kristian', 'Leander', 'Lukas', 'Martin', 'Odin', 'Peder', 'Sebastian', 'Sverre', 'Theodor', 'Trym', 'Vebjørn', 'William', 'Elias', 'Filip', 'Isak', 'Lars', 'Markus', 'Mikkel', 'Nikolai', 'Oliver', 'Oskar', 'Ruben', 'Sigve', 'Stein', 'Tormod', 'Vidar', 'Ådne', 'Øyvind', 'Ivar', 'Gunnar', 'Geir', 'Rune', 'Svein', 'Tore'],
+    s: ['Hansen', 'Johansen', 'Olsen', 'Larsen', 'Andersen', 'Pedersen', 'Nilsen', 'Kristiansen', 'Jensen', 'Karlsen', 'Johnsen', 'Pettersen', 'Eriksen', 'Berg', 'Haugen', 'Hagen', 'Johannessen', 'Andreassen', 'Jacobsen', 'Dahl', 'Jørgensen', 'Halvorsen', 'Henriksen', 'Lund', 'Sørensen', 'Jakobsen', 'Moen', 'Gundersen', 'Iversen', 'Strand', 'Solberg', 'Svendsen', 'Eide', 'Knutsen', 'Martinsen', 'Paulsen', 'Bakken', 'Kristoffersen', 'Mathisen', 'Lie', 'Amundsen', 'Rasmussen', 'Lunde', 'Solheim', 'Berge', 'Moe', 'Nygård', 'Bakke', 'Kristensen', 'Fredriksen', 'Holm', 'Lien', 'Hauge', 'Christensen', 'Andresen', 'Knudsen', 'Evensen', 'Sæther', 'Aas', 'Myhre', 'Haugland', 'Thomassen', 'Sivertsen', 'Simonsen', 'Danielsen', 'Berntsen', 'Sandvik', 'Rønning', 'Arnesen', 'Antonsen', 'Næss', 'Vik', 'Haug', 'Ellingsen', 'Thorsen', 'Birkeland', 'Isaksen', 'Ruud', 'Aasen', 'Strøm', 'Myklebust', 'Tangen', 'Eliassen', 'Helland', 'Bøe', 'Aune', 'Mikkelsen', 'Tveit', 'Brekke', 'Abrahamsen', 'Madsen', 'Nordby', 'Tollefsen', 'Løken', 'Fossum', 'Bjerke', 'Gjerde', 'Rønneberg', 'Fjeld', 'Torgersen', 'Holmen', 'Sandnes', 'Engen', 'Ulvestad', 'Skaar', 'Langeland', 'Lindstrøm', 'Rognstad', 'Grøndahl', 'Bergersen', 'Sæbø', 'Hoff', 'Storhaug', 'Vestby', 'Sletten', 'Wangberg', 'Kolstad', 'Bakkevig', 'Furu', 'Nordvik', 'Elvestad', 'Rød', 'Vinje', 'Sunde', 'Aarseth', 'Brenden', 'Kjos', 'Moldestad', 'Hestad', 'Ulset', 'Hjelde', 'Mo', 'Opheim', 'Dalen', 'Grønli', 'Skogen', 'Mørk', 'Kleven', 'Tofte', 'Teigen', 'Fosse', 'Lyngstad', 'Stavrum'],
+  },
+  GR: {
+    m: ['Giorgos', 'Dimitris', 'Konstantinos', 'Kostas', 'Nikos', 'Giannis', 'Christos', 'Panagiotis', 'Vasilis', 'Thanasis', 'Michalis', 'Stelios', 'Alexandros', 'Petros', 'Andreas', 'Lefteris', 'Manolis', 'Spyros', 'Sotiris', 'Antonis', 'Ilias', 'Stavros', 'Marios', 'Stefanos', 'Tasos', 'Apostolos', 'Theodoros', 'Evangelos', 'Angelos', 'Charalampos', 'Fotis', 'Pavlos', 'Grigoris', 'Anastasios', 'Christoforos', 'Lazaros', 'Nektarios', 'Prodromos', 'Savvas', 'Vangelis', 'Kyriakos', 'Emmanouil', 'Periklis', 'Aris', 'Athanasios', 'Dionysis', 'Fanis', 'Filippos', 'Fotios', 'Georgios', 'Gerasimos', 'Ioannis', 'Iraklis', 'Kleanthis', 'Kosmas', 'Leonidas', 'Loukas', 'Markos', 'Matthaios', 'Miltiadis', 'Nikolaos', 'Odysseas', 'Orestis', 'Panos', 'Paraskevas', 'Rafail', 'Sokratis', 'Stathis', 'Stratos', 'Symeon', 'Taxiarchis', 'Thodoris', 'Thomas', 'Timotheos', 'Triantafyllos', 'Vaggelis', 'Vasileios', 'Vlasis', 'Xenofon', 'Zisis', 'Alkis', 'Christodoulos', 'Dimos', 'Efthymios', 'Giorgis', 'Iason', 'Lambros', 'Lysandros', 'Minas', 'Achilleas', 'Antonios', 'Dimosthenis', 'Ermis'],
+    s: ['Papadopoulos', 'Papadakis', 'Papageorgiou', 'Georgiou', 'Oikonomou', 'Ioannou', 'Vasileiou', 'Nikolaou', 'Dimitriou', 'Karagiannis', 'Konstantinou', 'Makris', 'Pappas', 'Antoniou', 'Christodoulou', 'Athanasiou', 'Panagiotou', 'Alexiou', 'Theodorou', 'Michailidis', 'Ioannidis', 'Papanikolaou', 'Georgiadis', 'Vlachos', 'Nikolaidis', 'Petridis', 'Christou', 'Konstantinidis', 'Kyriakou', 'Stavrou', 'Lazaridis', 'Angelopoulos', 'Dimopoulos', 'Anastasiou', 'Mavridis', 'Kostopoulos', 'Papadimitriou', 'Katsaros', 'Triantafyllou', 'Spyropoulos', 'Fotiou', 'Charalampous', 'Sotiriou', 'Anagnostou', 'Antonopoulos', 'Papas', 'Papanastasiou', 'Papazoglou', 'Paraskevopoulos', 'Sarris', 'Daskalakis', 'Manousakis', 'Kalogirou', 'Kyriakidis', 'Dimitrakopoulos', 'Michalopoulos', 'Panagopoulos', 'Giannopoulos', 'Vasilopoulos', 'Andreou', 'Kanellopoulos', 'Theodoridis', 'Xanthopoulos', 'Chatzopoulos', 'Lagos', 'Papaioannou', 'Zacharopoulos', 'Iliopoulos', 'Evangelou', 'Pantazis', 'Tsironis', 'Asimakopoulos', 'Nikas', 'Grammatikos', 'Galanis', 'Doukas', 'Mylonas', 'Kontos', 'Zervas', 'Floros', 'Lambrou', 'Sideris', 'Raptis', 'Spanos', 'Liakos', 'Rigas', 'Alexandropoulos', 'Anagnostopoulos', 'Apostolou', 'Argyropoulos', 'Antonakis', 'Bekiaris', 'Chatzidakis', 'Chatzigeorgiou', 'Dimas', 'Dimitropoulos', 'Efstathiou', 'Eleftheriou', 'Fotopoulos', 'Georgakopoulos', 'Giannakopoulos', 'Giannakis', 'Grigoriou', 'Kalogeras', 'Kanakis', 'Karapanos', 'Kardaras', 'Kokkinos', 'Kollias', 'Kontogiannis', 'Kosmidis', 'Kotsakis', 'Koutsos', 'Lekkas', 'Livanos', 'Lymperopoulos', 'Manolopoulos', 'Margaritis', 'Markou', 'Mavros', 'Mavrommatis', 'Michalakis', 'Nikolopoulos', 'Panagiotopoulos', 'Pantazopoulos', 'Papadogiannis', 'Papaspyrou', 'Papathanasiou', 'Paraskevas', 'Pateras', 'Petrakis', 'Petropoulos', 'Politis', 'Prokopiou', 'Rizos', 'Roussos', 'Sarantis', 'Savvidis', 'Sfakianakis', 'Sotiropoulos', 'Spanoudakis', 'Stamatopoulos', 'Stathopoulos', 'Stefanidis', 'Stergiou', 'Tsakalos', 'Tsatsos', 'Tzanakis', 'Vafeiadis', 'Valsamis', 'Vasilakis', 'Vlachakis', 'Xenakis', 'Zacharias', 'Zisis', 'Argyriou', 'Alexopoulos', 'Daskalopoulos', 'Dellis', 'Diamantis', 'Drakos', 'Exarchos', 'Frangos', 'Gavalas', 'Georgopoulos', 'Kampouris', 'Karakostas', 'Kefalas', 'Kokkinakis', 'Kyriazis', 'Lazarou', 'Leventis', 'Manolakis', 'Marinos', 'Melas', 'Mouzakis', 'Nikolakopoulos', 'Oikonomidis', 'Panousis', 'Papachristou', 'Perakis', 'Psaltis', 'Rousakis', 'Sakellariou', 'Skordas', 'Stamou', 'Theodorakis', 'Tsoukas', 'Vamvakas', 'Xydis', 'Zervos'],
+  },
+  AT: {
+    s: ['Gruber', 'Huber', 'Bauer', 'Wagner', 'Müller', 'Pichler', 'Steiner', 'Moser', 'Mayer', 'Hofer', 'Leitner', 'Berger', 'Fuchs', 'Eder', 'Fischer', 'Winkler', 'Weber', 'Schwarz', 'Maier', 'Schneider', 'Reiter', 'Mayr', 'Schmidt', 'Wimmer', 'Egger', 'Brunner', 'Lang', 'Baumgartner', 'Auer', 'Binder', 'Lechner', 'Wolf', 'Wallner', 'Aigner', 'Ebner', 'Koller', 'Lehner', 'Haas', 'Schuster', 'Holzer', 'Strasser', 'Hofmann', 'Zimmermann', 'Hackl', 'Kaiser', 'Wieser', 'Stadler', 'Rainer', 'Riegler', 'Höller', 'Mair', 'Kofler', 'Hauser', 'Brandstätter', 'Kogler', 'Unterberger', 'Haider', 'Hofbauer', 'Lackner', 'Weiß', 'Ortner', 'Gassner', 'Pfeifer', 'Hölzl', 'Pölzl', 'Zauner', 'Hammer', 'Kern', 'Klein', 'Strobl', 'Grünwald', 'Hauer', 'Reisinger', 'Unger', 'Krammer', 'Pfister', 'Stadlbauer', 'Grasser', 'Hager', 'Kirchler', 'Gschwandtner', 'Pfeiffer', 'Pirker', 'Wurm', 'Kollmann', 'Kircher', 'Trummer', 'Rauch', 'Weiss', 'Fink', 'Prinz', 'Steindl', 'Haslinger', 'Hofstätter', 'Hinterleitner', 'Obermayr', 'Pointner', 'Rieder', 'Gstrein', 'Kreuzer', 'Neuhold', 'Spitzer', 'Wiesinger', 'Lindner', 'Stocker', 'Mader', 'Seidl', 'Platzer', 'Steininger', 'Thaler', 'Burger', 'Sommer', 'Bichler', 'Kurz', 'Grabner', 'Tischler', 'Lugger', 'Ofner', 'Danninger', 'Brandl', 'Haberl', 'Puchner', 'Gasser', 'Gratzer', 'Jäger', 'Graf', 'Hinterberger', 'Kastner', 'Stoiber', 'Steinbauer', 'Fellner', 'Prem', 'Sattler', 'Pöll', 'Hörmann', 'Ritter', 'Resch', 'Ziegler', 'Moosbrugger', 'Bachmann', 'Kainz'],
+  },
+  PL: {
+    m: ['Ignacy', 'Franciszek', 'Julian', 'Nikodem', 'Tymon', 'Leon', 'Fabian', 'Wincenty', 'Ksawery', 'Gabriel', 'Kajetan', 'Borys', 'Dominik', 'Kordian', 'Natan', 'Olaf', 'Bruno', 'Max', 'Teodor', 'Iwo', 'Feliks', 'Szczepan', 'Bolesław', 'Gustaw', 'Florian', 'Marian', 'Ludwik', 'Roch', 'Maksymilian', 'Fryderyk', 'Tymoteusz', 'Kryspin', 'Leonard', 'Witold', 'Kazimierz', 'Grzegorz', 'Ryszard', 'Tadeusz', 'Edward', 'Zdzisław', 'Henryk', 'Wacław', 'Adrian', 'Damian', 'Hubert', 'Kornel', 'Lucjan', 'Marcel', 'Olgierd', 'Radosław', 'Sylwester', 'Waldemar', 'Zygmunt'],
+    s: ['Nowakowski', 'Kowalewski', 'Mazurek', 'Krajewski', 'Kaczmarczyk', 'Urbański', 'Zalewski', 'Sadowski', 'Borkowski', 'Czarnecki', 'Sawicki', 'Sokołowski', 'Kubiak', 'Maciejewski', 'Szczepański', 'Kucharski', 'Wilczek', 'Kalinowski', 'Lis', 'Mazurkiewicz', 'Wysocki', 'Adamski', 'Kaźmierczak', 'Wasilewski', 'Sobczak', 'Czerwiński', 'Andrzejewski', 'Cieślak', 'Głowacki', 'Zakrzewski', 'Kołodziej', 'Sikorski', 'Szewczyk', 'Laskowski', 'Ziółkowski', 'Gajewski', 'Szulc', 'Makowski', 'Baranowski', 'Przybylski', 'Domański', 'Nowacki', 'Borowski', 'Błaszczyk', 'Chojnacki', 'Ciesielski', 'Mróz', 'Szczepaniak', 'Wesołowski', 'Górecki', 'Krupa', 'Kaczmarski', 'Leszczyński', 'Lipiński', 'Urban', 'Kozak', 'Kurek', 'Kalisz', 'Banaś', 'Bielecki', 'Milewski', 'Kołakowski', 'Brzeziński', 'Wawrzyniak', 'Żak', 'Gołębiowski', 'Tomczak', 'Jasiński', 'Kurowski', 'Pawlik', 'Sowa', 'Bąk', 'Kasprzak', 'Witek', 'Grzelak', 'Rogalski', 'Żukowski', 'Wójtowicz', 'Tomczyk', 'Kowalik', 'Bielawski', 'Stachowiak', 'Siwiec', 'Skowroński', 'Bednarek', 'Matuszewski', 'Kozieł', 'Sobolewski', 'Chmielewski', 'Wróblewski', 'Ostrowski', 'Majchrzak', 'Krawiec', 'Fijałkowski', 'Bogusz', 'Rybak', 'Malec', 'Kot', 'Jędrzejewski', 'Bartkowiak', 'Biernacki', 'Kubacki', 'Marczak'],
+  },
 };
 
 // Bare particles and fragments that turn up as "surnames".
@@ -190,6 +267,7 @@ function fixForCountry(cc, name, kind) {
   if (SPANISH_SPEAKING.has(cc)) n = n.split(' ').map((w) => ACCENTS_ES[w] ?? w).join(' ');
   if (cc === 'PT' || cc === 'BR') n = n.split(' ').map((w) => ACCENTS_PT[w] ?? w).join(' ');
   if (FRENCH_SPEAKING.has(cc)) n = n.split(' ').map((w) => ACCENTS_FR[w] ?? w).join(' ');
+  if (ACCENTS_NEWER[cc]) n = n.split(' ').map((w) => ACCENTS_NEWER[cc][w] ?? w).join(' ');
   if (cc === 'IT' && kind === 's') {
     const m = IT_APOSTROPHE.exec(n);
     if (m) n = `D'${m[1][0].toUpperCase()}${m[1].slice(1)}`;
@@ -277,6 +355,7 @@ function main() {
       if (pm >= 0.9) gender = 'M';
       else if (pm <= 0.1) gender = 'F';
     }
+    if (BLOCK_GIVEN[cc]?.includes(name)) continue;
     if (gender === 'M') add(pool(cc, 'm'), name, pct);
     else if (gender === 'F') add(pool(cc, 'f'), name, pct);
   }
@@ -293,6 +372,7 @@ function main() {
     if (PARTICLES.has(name.toLowerCase())) continue;
     if (MAIN.includes(cc) && (name.replace(/[' -]/g, '').length <= 2 || !/[aeiouyàáâãäåèéêëìíîïòóôõöùúûüýÿæœ]/i.test(name))) continue;
     if (BLOCK[cc]?.s?.includes(name)) continue;
+    if (NEWER.has(cc) && (NOISE.has(name) || (cc !== 'TR' && NOISE_TR.has(name)) || isWomensSurname(cc, name))) continue;
     // Spanish and Portuguese double surnames are built at runtime from single ones.
     if ((SPANISH_SPEAKING.has(cc) || cc === 'PT' || cc === 'BR') && words.length > 1 && !PARTICLES.has(words[0].toLowerCase())) continue;
     // A given name posing as a surname (Maria, Giuseppe, Miguel): drop it when
@@ -309,11 +389,23 @@ function main() {
     add(pool(cc, 's'), name, pct);
   }
 
+  // Hand-added common names: kept at least at their list weight.
+  for (const [cc, kinds] of Object.entries(EXTRA)) {
+    for (const [kind, names] of Object.entries(kinds)) {
+      const map = pool(cc, kind);
+      const top = Math.max(1e-3, ...map.values());
+      names.forEach((name, i) => {
+        const w = top * 0.6 * Math.pow(0.08, i / Math.max(1, names.length - 1));
+        map.set(name, Math.max(map.get(name) ?? 0, w));
+      });
+    }
+  }
+
   const out = {
     source: 'Names data from Onomaverse (https://onomaverse.com/datasets), licensed CC BY 4.0',
     license: 'CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/)',
     dataset: `onomaverse/datasets ${DATASET_VERSION}: given-name-frequency, surname-frequency, name-gender-inference`,
-    changes: 'Filtered to Latin script, cleaned and capped per country, accents restored, foreign-origin names weighted down. Weights are shares per million.',
+    changes: 'Filtered to Latin script, cleaned and capped per country, accents restored, foreign-origin names weighted down; for Czechia, Norway, Greece, Austria and Poland common local names added by hand. Weights are shares per million.',
     countries: {},
   };
   const report = [];

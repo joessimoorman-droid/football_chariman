@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { NATION_IDS } from '../nations';
 import { beginNextSeason, playWeek, startSeason } from '../engine';
 import { band, toggleShortlist } from '../scouting';
 import { hireStaff } from '../staff';
@@ -25,7 +26,7 @@ describe('transfer list and free agents', () => {
     expect(listed.some((p) => p.abroadClub)).toBe(true);
     expect(listed.every((p) => p.clubId !== s.playerClubId)).toBe(true);
     const regions = new Set(freeAgents(s).map((p) => p.region));
-    expect(regions.size).toBe(9);
+    expect(regions.size).toBe(NATION_IDS.length + 1);
     expect(freeAgents(s).every((p) => askingPrice(s, p) === 0)).toBe(true);
   });
 

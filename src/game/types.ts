@@ -1,7 +1,7 @@
 // Core data types for the game state. Everything here must be plain JSON so
 // that a save can be written straight to IndexedDB.
 
-export type NationId = 'ENG' | 'ESP' | 'GER' | 'ITA' | 'FRA' | 'NED' | 'POR' | 'BEL';
+export type NationId = 'ENG' | 'ESP' | 'GER' | 'ITA' | 'FRA' | 'NED' | 'POR' | 'BEL' | 'CZE' | 'TUR' | 'NOR' | 'GRE' | 'AUT' | 'SCO' | 'POL';
 
 export type Position =
   | 'GK' | 'CB' | 'LB' | 'RB' | 'LWB' | 'RWB'

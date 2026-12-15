@@ -155,6 +155,83 @@ export const NATIONS: Record<NationId, NationRule> = {
       t5('Provinciale', ['Noord', 'Zuid'], 16),
     ],
   },
+  CZE: {
+    id: 'CZE', name: 'Czechia', adjective: 'Czech', language: 'Czech', rank: 9, strength: -4, money: 0.5, defaultCurrency: '€',
+    cupName: 'Pohár národa',
+    tiers: [
+      { tier: 1, name: 'Národní liga', groupNames: [''], size: 16, down: 2, upDirect: 0 },
+      { tier: 2, name: 'Druhá liga', groupNames: [''], size: 16, down: 2, upDirect: 2 },
+      { tier: 3, name: 'Třetí liga', groupNames: ['Čechy', 'Morava'], size: 16, down: 5, upDirect: 1 },
+      { tier: 4, name: 'Divize', groupNames: ['A', 'B', 'C', 'D', 'E'], size: 16, down: 3, upDirect: 1 },
+      t5('Krajský přebor', ['Západ', 'Východ'], 16),
+    ],
+  },
+  TUR: {
+    id: 'TUR', name: 'Turkey', adjective: 'Turkish', language: 'Turkish', rank: 10, strength: -3, money: 0.65, defaultCurrency: '€',
+    cupName: 'Millî Kupa',
+    tiers: [
+      { tier: 1, name: 'Üst Lig', groupNames: [''], size: 18, down: 3, upDirect: 0 },
+      { tier: 2, name: 'Birinci Lig', groupNames: [''], size: 20, down: 4, upDirect: 2, playoff: { from: 3, to: 6, winners: 1, legs: 2, finalLegs: 1 } },
+      { tier: 3, name: 'İkinci Lig', groupNames: ['Beyaz', 'Kırmızı'], size: 20, down: 3, upDirect: 1, playoff: { from: 2, to: 5, winners: 2, legs: 2, finalLegs: 1 } },
+      { tier: 4, name: 'Üçüncü Lig', groupNames: ['1. Grup', '2. Grup', '3. Grup'], size: 18, down: 3, upDirect: 1 },
+      t5('Bölgesel Lig', ['Kuzey', 'Güney'], 18),
+    ],
+  },
+  NOR: {
+    id: 'NOR', name: 'Norway', adjective: 'Norwegian', language: 'Norwegian', rank: 11, strength: -4, money: 0.55, defaultCurrency: '€',
+    cupName: 'Landspokalen',
+    tiers: [
+      { tier: 1, name: 'Hovedserien', groupNames: [''], size: 16, down: 2, upDirect: 0 },
+      { tier: 2, name: 'Første divisjon', groupNames: [''], size: 16, down: 2, upDirect: 2, playoff: { from: 3, to: 6, winners: 1, legs: 1, finalLegs: 1 }, vsUpper: { upperPos: 14, legs: 2 } },
+      { tier: 3, name: 'Andre divisjon', groupNames: ['Avdeling 1', 'Avdeling 2'], size: 14, down: 6, upDirect: 1 },
+      { tier: 4, name: 'Tredje divisjon', groupNames: ['Avdeling 1', 'Avdeling 2', 'Avdeling 3', 'Avdeling 4', 'Avdeling 5', 'Avdeling 6'], size: 14, down: 3, upDirect: 1 },
+      t5('Fjerde divisjon', ['Nord', 'Sør'], 14),
+    ],
+  },
+  GRE: {
+    id: 'GRE', name: 'Greece', adjective: 'Greek', language: 'Greek', rank: 12, strength: -4, money: 0.5, defaultCurrency: '€',
+    cupName: 'Kypello Ethnous',
+    tiers: [
+      { tier: 1, name: 'Ethniki A', groupNames: [''], size: 14, down: 2, upDirect: 0 },
+      { tier: 2, name: 'Ethniki B', groupNames: ['Voreios', 'Notios'], size: 12, down: 4, upDirect: 1 },
+      { tier: 3, name: 'Ethniki C', groupNames: ['Omilos 1', 'Omilos 2', 'Omilos 3', 'Omilos 4'], size: 14, down: 3, upDirect: 1 },
+      { tier: 4, name: 'Topiki Katigoria', groupNames: ['Omilos 1', 'Omilos 2', 'Omilos 3'], size: 14, down: 3, upDirect: 1 },
+      t5('Erasitechniki', ['Voreios', 'Notios'], 14),
+    ],
+  },
+  AUT: {
+    id: 'AUT', name: 'Austria', adjective: 'Austrian', language: 'German', rank: 13, strength: -4, money: 0.55, defaultCurrency: '€',
+    cupName: 'Staatspokal',
+    tiers: [
+      { tier: 1, name: 'Staatsliga', groupNames: [''], size: 12, meet: 3, down: 1, upDirect: 0 },
+      { tier: 2, name: 'Zweite Staatsliga', groupNames: [''], size: 16, down: 3, upDirect: 1 },
+      { tier: 3, name: 'Regionalliga', groupNames: ['Ost', 'Mitte', 'West'], size: 16, down: 4, upDirect: 1 },
+      { tier: 4, name: 'Landesliga', groupNames: ['Nord', 'Ost', 'Süd', 'West'], size: 16, down: 3, upDirect: 1 },
+      t5('Gebietsliga', ['Nord', 'Süd'], 16),
+    ],
+  },
+  SCO: {
+    id: 'SCO', name: 'Scotland', adjective: 'Scottish', language: 'English', rank: 14, strength: -5, money: 0.55, defaultCurrency: '£',
+    cupName: 'National Challenge Cup',
+    tiers: [
+      { tier: 1, name: 'Top Division', groupNames: [''], size: 12, meet: 3, down: 1, upDirect: 0 },
+      { tier: 2, name: 'First Division', groupNames: [''], size: 10, meet: 4, down: 1, upDirect: 1, playoff: { from: 2, to: 4, winners: 1, legs: 2, finalLegs: 2 }, vsUpper: { upperPos: 11, legs: 2 } },
+      { tier: 3, name: 'Second Division', groupNames: [''], size: 10, meet: 4, down: 1, upDirect: 1 },
+      { tier: 4, name: 'Third Division', groupNames: [''], size: 10, meet: 4, down: 2, upDirect: 1 },
+      { tier: 5, name: 'Regional League', groupNames: ['North', 'South'], size: 16, down: 0, upDirect: 1 },
+    ],
+  },
+  POL: {
+    id: 'POL', name: 'Poland', adjective: 'Polish', language: 'Polish', rank: 15, strength: -5, money: 0.5, defaultCurrency: '€',
+    cupName: 'Puchar Kraju',
+    tiers: [
+      { tier: 1, name: 'Liga Krajowa', groupNames: [''], size: 18, down: 3, upDirect: 0 },
+      { tier: 2, name: 'Pierwsza Liga', groupNames: [''], size: 18, down: 3, upDirect: 2, playoff: { from: 3, to: 6, winners: 1, legs: 1, finalLegs: 1 } },
+      { tier: 3, name: 'Druga Liga', groupNames: [''], size: 18, down: 4, upDirect: 2, playoff: { from: 3, to: 6, winners: 1, legs: 1, finalLegs: 1 } },
+      { tier: 4, name: 'Trzecia Liga', groupNames: ['I', 'II', 'III', 'IV'], size: 18, down: 3, upDirect: 1 },
+      t5('Liga Okręgowa', ['Północ', 'Południe'], 18),
+    ],
+  },
 };
 
 export const NATION_IDS = Object.keys(NATIONS) as NationId[];

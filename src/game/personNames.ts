@@ -54,6 +54,13 @@ export const NATION_COUNTRY: Record<NationId, string> = {
   NED: 'NL',
   POR: 'PT',
   BEL: 'BE',
+  CZE: 'CZ',
+  TUR: 'TR',
+  NOR: 'NO',
+  GRE: 'GR',
+  AUT: 'AT',
+  SCO: 'GB',
+  POL: 'PL',
 };
 
 /**
@@ -61,8 +68,8 @@ export const NATION_COUNTRY: Record<NationId, string> = {
  * where European clubs find players. Each person's names come from one country.
  */
 export const ROW_MIX: Record<string, number> = {
-  BR: 12, AR: 7, UY: 3, CO: 4, MX: 2, CL: 2, PE: 1, US: 3, CA: 1, IE: 3, CH: 3, AT: 3, DK: 3, SE: 3, NO: 2, FI: 1,
-  PL: 4, CZ: 3, HR: 3, GR: 2, AL: 1, TR: 5, RU: 2, NG: 7, GH: 5, CM: 4, ZA: 2, MA: 4, DZ: 3, TN: 2, EG: 2,
+  BR: 12, AR: 7, UY: 3, CO: 4, MX: 2, CL: 2, PE: 1, US: 3, CA: 1, IE: 3, CH: 3, DK: 3, SE: 3, FI: 1,
+  HR: 3, AL: 1, RU: 2, NG: 7, GH: 5, CM: 4, ZA: 2, MA: 4, DZ: 3, TN: 2, EG: 2,
 };
 
 /** Countries without their own data use a related pool. */
