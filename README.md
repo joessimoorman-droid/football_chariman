@@ -2,6 +2,8 @@
 
 A phone-first football chairman game: take a fifth-tier nobody club all the way to the Continental Champions Cup. You never pick tactics. You hire the manager, supply the players and run the money. Fictional clubs and players in 8 real countries.
 
+> **Work in progress.** The game is still in development. Changes don't need to keep existing careers, saves or settings working: features can be reworked, rebalanced or locked away without a migration, and old saves may stop loading.
+
 Built with TypeScript, React and Vite. Saves stay on the device (IndexedDB), and it works offline once loaded.
 
 ## Play it
