@@ -16,8 +16,14 @@ function levelQuality(state: GameState, tier: number): number {
   return TIER_QUALITY[tier] + NATIONS[state.nation].strength;
 }
 
-/** What it costs to sack a manager: half the wages left on the contract. */
+/** A caretaker steps in when a manager walks out or is poached. Old saves mark them by name only. */
+export function isCaretaker(m: Manager): boolean {
+  return m.name.endsWith('(caretaker)');
+}
+
+/** What it costs to sack a manager: half the wages left on the contract. Caretakers go for free. */
 export function sackPayout(m: Manager): number {
+  if (isCaretaker(m)) return 0;
   return roundNice(m.wage * 52 * Math.max(1, m.contractYears) * 0.5);
 }
 
@@ -64,11 +70,14 @@ export function appointManager(state: GameState, managerId: number, wage: number
   const fee = owner ? buyoutFee(m) : 0;
   const old = state.managers[club.managerId];
   const payout = sackPayout(old);
-  if (club.finances.balance < fee + payout) return `You need ${formatMoney(state, fee + payout)} for the buyout and to pay off ${old.name}.`;
+  if (club.finances.balance < fee + payout) {
+    return payout ? `You need ${formatMoney(state, fee + payout)} for the buyout and to pay off ${old.name}.` : `You need ${formatMoney(state, fee)} for the buyout.`;
+  }
   if (fee) addMoney(club, 'Manager payouts', -fee);
-  addMoney(club, 'Manager payouts', -payout);
-  // The old manager joins the free pool; a club that lost its manager promotes a new one.
-  state.freeManagers.push(old.id);
+  if (payout) addMoney(club, 'Manager payouts', -payout);
+  // The old manager joins the free pool (a caretaker just goes back to being the assistant);
+  // a club that lost its manager promotes a new one.
+  if (!isCaretaker(old)) state.freeManagers.push(old.id);
   if (owner) {
     const replacementId = state.freeManagers.find((id) => id !== old.id && id !== managerId);
     if (replacementId !== undefined) {
@@ -85,7 +94,7 @@ export function appointManager(state: GameState, managerId: number, wage: number
   state.news.unshift({
     id: state.nextId++, week: state.week, season: state.season, tone: 'good',
     title: `${m.name} is the new manager`,
-    body: `${owner ? `Bought out from ${owner.name} for ${formatMoney(state, fee)}. ` : ''}${old.name} leaves with ${formatMoney(state, payout)}. ${m.style} style, ${m.formation}.`,
+    body: `${owner ? `Bought out from ${owner.name} for ${formatMoney(state, fee)}. ` : ''}${isCaretaker(old) ? `${old.name} steps back down to assistant.` : `${old.name} leaves with ${formatMoney(state, payout)}.`} ${m.style} style, ${m.formation}.`,
   });
   return null;
 }

@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { formatMoney, formatWage, playerClub } from '../../game/engine';
-import { appointManager, buyoutFee, managerMarket, managerWageDemand, relationText, sackPayout } from '../../game/managers';
+import { appointManager, buyoutFee, isCaretaker, managerMarket, managerWageDemand, relationText, sackPayout } from '../../game/managers';
 import type { Manager } from '../../game/types';
 import { Bar, Card, Sheet, Stars, Stepper } from '../common';
 import type { ScreenProps } from '../GameShell';
@@ -53,7 +53,10 @@ export function ManagerCard({ g, update }: ScreenProps) {
       {browsing && (
         <Sheet title="Manager market" onClose={() => setBrowsing(false)}>
           <p className="muted small">
-            Replacing {m.name} costs {formatMoney(g, sackPayout(m))} to pay off their contract. Managers at other clubs also need a buyout fee.
+            {isCaretaker(m)
+              ? `${m.name} is only in charge for now, so replacing them costs nothing.`
+              : `Replacing ${m.name} costs ${formatMoney(g, sackPayout(m))} to pay off their contract.`}{' '}
+            Managers at other clubs also need a buyout fee.
           </p>
           {managerMarket(g).map((x) => (
             <div key={x.manager.id} className={`staff-row ${x.refuses ? 'dim' : ''}`}>
@@ -130,10 +133,12 @@ function AppointSheet({
           <b>{formatMoney(g, fee)}</b>
         </div>
       )}
-      <div className="kv">
-        <span>Pay off {current.name}</span>
-        <b>{formatMoney(g, payout)}</b>
-      </div>
+      {payout > 0 && (
+        <div className="kv">
+          <span>Pay off {current.name}</span>
+          <b>{formatMoney(g, payout)}</b>
+        </div>
+      )}
       <div className="kv">
         <span>Total now</span>
         <b>{formatMoney(g, fee + payout)}</b>
