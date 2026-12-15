@@ -14,6 +14,7 @@ const ICON: Record<GameAlert['kind'], string> = {
   deadline: '⏰',
   manager: '📋',
   finance: '🏦',
+  contract: '✍️',
 };
 
 const TAB_FOR: Partial<Record<GameAlert['kind'], Tab>> = {
@@ -23,6 +24,7 @@ const TAB_FOR: Partial<Record<GameAlert['kind'], Tab>> = {
   sponsor: 'club',
   manager: 'club',
   finance: 'finances',
+  contract: 'squad',
 };
 
 const TAB_LABEL: Record<Tab, string> = {
