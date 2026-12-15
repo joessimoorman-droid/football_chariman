@@ -225,6 +225,28 @@ describe('youth academy', () => {
   });
 });
 
+describe('expiring contracts', () => {
+  it('pops up ahead of contracts running out, loaned-out players included, and when they leave', () => {
+    const s = newGame();
+    const mine = firstTeamOf(s);
+    const [home, away] = [mine[0], mine[1]];
+    home.contractYears = 1;
+    away.contractYears = 1;
+    away.loan = { clubId: 0, clubName: 'Loan Town', tier: 5, startRating: away.rating, apps: 0, goals: 0, endsAt: 1e9 } as NonNullable<typeof away.loan>;
+    const titles: string[] = [];
+    while (s.phase === 'season') {
+      playWeek(s);
+      for (const a of s.alerts ?? []) if (a.kind === 'contract' && a.body.includes(home.lastName) && a.body.includes('Loan Town')) titles.push(a.title);
+      s.alerts = [];
+    }
+    expect(titles).toEqual(['Contracts running out', 'Last chance to renew contracts']);
+    beginNextSeason(s);
+    expect(s.players[home.id]?.clubId ?? 0).not.toBe(s.playerClubId);
+    expect(s.players[away.id]?.clubId ?? 0).not.toBe(s.playerClubId);
+    expect((s.alerts ?? []).some((a) => a.title === 'Contracts expired' && a.body.includes(away.lastName))).toBe(true);
+  });
+});
+
 describe('the board', () => {
   it('can ask you to resign, and resigning ends the career with a summary', () => {
     const s = newGame();
