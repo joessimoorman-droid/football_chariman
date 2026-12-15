@@ -316,10 +316,12 @@ export function playWeek(state: GameState): WeekReport {
     addNews(state, 'Youth intake arrives', body, 'good');
     pushAlert(state, 'youth', 'Youth intake arrives', body, 'good');
   }
-  // Four weeks before the league ends, warn about academy youngsters who will be too old next season.
+  // Four weeks before the league ends, warn about players who will leave in the summer.
   if (state.week === state.seasonWeeks - 5) {
     const body = academyLeaverWarning(state, 'when the next season starts');
     if (body) pushAlert(state, 'youth', 'Youngsters about to leave the academy', body, 'neutral');
+    const contracts = expiringContractWarning(state, 'when the next season starts');
+    if (contracts) pushAlert(state, 'contract', 'Contracts running out', contracts, 'neutral');
   }
   checkResignation(state);
   eventsWeek(state, rng);
@@ -610,6 +612,8 @@ export function endSeason(state: GameState): void {
   // Last call for academy youngsters who are too old for next season.
   const leaverWarning = academyLeaverWarning(state, 'when the next season starts, after the summer break');
   if (leaverWarning) pushAlert(state, 'youth', 'Last chance to keep academy youngsters', leaverWarning, 'neutral');
+  const contractWarning = expiringContractWarning(state, 'when the next season starts, after the summer break');
+  if (contractWarning) pushAlert(state, 'contract', 'Last chance to renew contracts', contractWarning, 'neutral');
 
   closeSeason(club, state.season);
   if (playoffsDone(po)) settleSeason(state, rng);
@@ -872,7 +876,10 @@ export function beginNextSeason(state: GameState): void {
       p.freeSince = state.season;
     } else p.contractYears = rng.int(1, 4);
   }
-  if (leaving.length) addNews(state, 'Contracts expired', `Leaving on a free: ${leaving.join(', ')}.`, 'bad');
+  if (leaving.length) {
+    addNews(state, 'Contracts expired', `Leaving on a free: ${leaving.join(', ')}.`, 'bad');
+    pushAlert(state, 'contract', 'Contracts expired', `Leaving on a free: ${leaving.join(', ')}.`, 'bad');
+  }
   state.incomingBids = [];
   // Manager contracts run down too; yours renews itself unless you replace them.
   for (const m of Object.values(state.managers)) m.contractYears = Math.max(0, (m.contractYears ?? 1) - 1) || rng.int(1, 3);
@@ -970,8 +977,25 @@ export function beginNextSeason(state: GameState): void {
   refreshStaffMarket(state, rng);
   state.rngState = rng.state;
   startSeason(state);
-  const ending = Object.values(state.players).filter((p) => p.clubId === club.id && !p.academy && p.contractYears === 1);
-  if (ending.length) addNews(state, 'Contracts ending this season', `${ending.map(fullName).join(', ')} will leave for free next summer unless they sign new deals. Offer one from their player card.`, 'neutral');
+  const ending = expiringContractWarning(state, 'next summer');
+  if (ending) {
+    addNews(state, 'Contracts ending this season', ending, 'neutral');
+    pushAlert(state, 'contract', 'Contracts ending this season', ending, 'neutral');
+  }
+}
+
+/** First-team players (loaned-out ones included) whose contracts end this summer. */
+export function expiringContracts(state: GameState): Player[] {
+  return Object.values(state.players).filter((p) => p.clubId === state.playerClubId && !p.academy && p.contractYears === 1);
+}
+
+/** Pop-up text naming the players whose contracts run out, or null when nobody's does. */
+export function expiringContractWarning(state: GameState, when: string): string | null {
+  const ending = expiringContracts(state);
+  if (!ending.length) return null;
+  const names = ending.map((p) => `${fullName(p)}${p.loan ? ` (on loan at ${p.loan.clubName})` : ''}`).join(', ');
+  const loaned = ending.some((p) => p.loan) ? ' For players out on loan, use New contract in Squad → Loans.' : '';
+  return `${names} will leave for free ${when} unless ${ending.length === 1 ? 'he signs a new deal' : 'they sign new deals'}. Offer one from the player card.${loaned}`;
 }
 
 /** Bring saves from older versions up to date. */

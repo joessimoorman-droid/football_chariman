@@ -4,6 +4,7 @@ import {
   cannotLoan, endLoan, roleAt, loanedOut, loanLengths, loanOffers, loanOut, matchSharpness, returnText, type LoanOffer, type LoanRole,
 } from '../../game/loanOut';
 import { initials } from '../../game/players';
+import { Negotiation } from '../transfers/Negotiation';
 import type { GameState, Player } from '../../game/types';
 import { Avatar, Card, RatingPill, Sheet } from '../common';
 import { PlayerTable, type Column } from '../table/PlayerTable';
@@ -119,6 +120,7 @@ function sharpnessText(p: Player): string {
 export function LoansView({ g, update, onLoan }: { g: GameState; update: () => void; onLoan: (p: Player) => void }) {
   const out = loanedOut(g);
   const [msg, setMsg] = useState<string | null>(null);
+  const [renewing, setRenewing] = useState<Player | null>(null);
   const club = g.clubs[g.playerClubId];
   // Young players outside the manager's best XI: good loan candidates.
   const role = (p: Player) => (p.academy ? 'Academy' : roleAt(g, p, g.playerClubId));
@@ -166,22 +168,54 @@ export function LoansView({ g, update, onLoan }: { g: GameState; update: () => v
     { id: 'sharp', label: 'Playing', align: 'left', sort: (p) => matchSharpness(p), render: (p) => <span className="muted">{sharpnessText(p)}</span> },
     { id: 'back', label: 'Returns', align: 'left', render: (p) => <span className="muted">{returnText(g, p.loan!)}</span> },
     {
+      id: 'contract',
+      label: 'Contract',
+      align: 'left',
+      sort: (p) => (p.academy ? 99 : p.contractYears),
+      render: (p) =>
+        p.academy ? (
+          <span className="muted">Academy</span>
+        ) : (
+          <span className={p.contractYears <= 1 ? 'bad-text' : ''}>{p.contractYears <= 1 ? 'Ends this summer' : `${p.contractYears} yrs`}</span>
+        ),
+    },
+    {
       id: 'act',
       label: '',
       render: (p) => (
-        <button
-          className="btn small ghost"
-          onClick={() => {
-            endLoan(g, p.id, true);
-            setMsg(`${p.firstName} ${p.lastName} is back at ${club.shortName}.`);
-            update();
-          }}
-        >
-          Recall
-        </button>
+        <>
+          {!p.academy && (
+            <button className="btn small ghost" onClick={() => setRenewing(p)}>
+              New contract
+            </button>
+          )}
+          <button
+            className="btn small ghost"
+            onClick={() => {
+              endLoan(g, p.id, true);
+              setMsg(`${p.firstName} ${p.lastName} is back at ${club.shortName}.`);
+              update();
+            }}
+          >
+            Recall
+          </button>
+        </>
       ),
     },
   ];
+  if (renewing)
+    return (
+      <Negotiation
+        g={g}
+        p={renewing}
+        renewal
+        onClose={() => setRenewing(null)}
+        onDone={() => {
+          setRenewing(null);
+          update();
+        }}
+      />
+    );
   return (
     <>
       <Card title="Players out on loan">
