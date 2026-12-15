@@ -10,7 +10,7 @@ import { NATIONS } from '../../game/nations';
 import { Avatar, Bar, Card, RatingPill, Sheet } from '../common';
 import { Flag } from '../Flag';
 import { band, potentialText } from '../../game/scouting';
-import { LISTED_PRICE, playerValue, releaseCost, releasePlayer, setListed, windowOpen } from '../../game/transfers';
+import { LISTED_PRICE, movedThisSeason, playerValue, releaseCost, releasePlayer, setListed, windowOpen } from '../../game/transfers';
 import { formatMoney } from '../../game/engine';
 import { Negotiation } from '../transfers/Negotiation';
 import type { ScreenProps } from '../GameShell';
@@ -654,12 +654,14 @@ export function PlayerSheet({ g, p, squad, update, onClose }: { g: ScreenProps['
         </div>
       )}
       {!isAvailable(p) && <div className="muted small">Not available for selection.</div>}
+      {movedThisSeason(g, p) && <div className="muted small">Joined this season: he can't be sold or listed until next season.</div>}
       <div className="btn-row">
         <button className="btn" onClick={() => setRenewing(true)}>
           New contract
         </button>
         <button
           className="btn"
+          disabled={!p.listed && movedThisSeason(g, p)}
           onClick={() => {
             setListed(g, p.id, !p.listed);
             update();

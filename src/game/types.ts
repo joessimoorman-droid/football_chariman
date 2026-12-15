@@ -73,6 +73,8 @@ export interface Player {
   loan?: PlayerLoan;
   /** Handed in a transfer request at the player club: listed when the chairman agreed, refused otherwise. */
   transferRequest?: 'listed' | 'refused';
+  /** Transfer season (see transferSeason) of his last move between clubs; he can't move again in the same one. */
+  movedSeason?: number;
 }
 
 /** One club spell in a season. Short keys keep saves small: there is a row for every player every season. */
@@ -386,6 +388,24 @@ export interface TransferRecord {
   direction: 'in' | 'out';
 }
 
+/** A move between two clubs the game runs itself (or a free agent joining one). */
+export interface LeagueTransfer {
+  season: number;
+  week: number;
+  playerId: number;
+  playerName: string;
+  position: Position;
+  rating: number;
+  /** 0 for a free agent. */
+  fromId: number;
+  fromName: string;
+  toId: number;
+  toName: string;
+  fee: number;
+  /** League tier of the buying club. */
+  tier: number;
+}
+
 export type StandName = 'North' | 'East' | 'South' | 'West';
 
 export interface Stand {
@@ -561,6 +581,8 @@ export interface GameState {
   scouting: Scouting;
   incomingBids: IncomingBid[];
   transferLog: TransferRecord[];
+  /** Latest moves between AI clubs, newest first. */
+  leagueTransfers: LeagueTransfer[];
   /** Consecutive weeks spent overdrawn; long runs bring a transfer embargo. */
   overdraftWeeks: number;
   stadium: Stadium;

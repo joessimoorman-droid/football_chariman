@@ -9,6 +9,7 @@ import { applyMatchToPlayers, prepareSide, simulateMatch, type Side } from './ma
 import { leagueWeeks, NATIONS, promotedCount } from './nations';
 import { migrateNames } from './nameMigration';
 import { closeSeasonHistory, noteStints } from './playerHistory';
+import { aiSummerTransfers, aiTransferWeek, signFreeAgentFor, transferNewsLine } from './aiTransfers';
 import { nameTaken, worldNames } from './nameRegistry';
 import { createPlayer, fullName, monthlyDevelopment, setExpectations, SQUAD_TEMPLATE } from './players';
 import { lineOf, migratePositions } from './positions';
@@ -19,7 +20,7 @@ import type {
 import { createManager, initTransferSystems } from './worldgen';
 import { scoutingWeek, regionCost, topUpPools } from './scouting';
 import { coachFactor, physioFactor, refreshStaffMarket } from './staff';
-import { askingPrice, EMBARGO_AFTER_WEEKS, SUMMER_WINDOW_WEEKS, windowStatus, refreshTransferList, generateBids, levelQuality, managerWishlist, playerValue, windowOpen } from './transfers';
+import { movedThisSeason, transferSeason, askingPrice, EMBARGO_AFTER_WEEKS, SUMMER_WINDOW_WEEKS, windowStatus, refreshTransferList, generateBids, levelQuality, managerWishlist, playerValue, windowOpen } from './transfers';
 import { lastWindowWeek } from './deadline';
 import { bondsOf, dressingRoomOf, dressingRoomWeek } from './dressingRoom';
 import { academyLeaverWarning, academySeasonStart, intakeWeek, youthIntake } from './academy';
@@ -288,6 +289,10 @@ export function playWeek(state: GameState): WeekReport {
   dressingRoomWeek(state, rng);
   for (const line of scoutingWeek(state, rng, (p) => askingPrice(state, p), levelQuality(state) + 4)) addNews(state, 'Scout report', line, 'neutral');
   if (!shutting) generateBids(state, rng);
+  // The AI market draws from its own stream so it doesn't reshuffle everything else that happens this week.
+  const aiMoves = aiTransferWeek(state, new Rng((rng.state ^ 0x9e3779b9) >>> 0));
+  const aiLine = transferNewsLine(aiMoves, pGroup.clubIds);
+  if (aiLine) addNews(state, `Transfers in the ${pGroup.name}`, aiLine, 'neutral');
   const newBids = state.incomingBids.filter((b) => !bidsBefore.has(b.id));
   if (newBids.length) {
     const lines = newBids.map((b) => `${b.fromName} offer ${formatMoney(state, b.fee)} for ${fullName(state.players[b.playerId])}.`);
@@ -939,9 +944,16 @@ export function beginNextSeason(state: GameState): void {
       }
       const kept = squad.filter((p) => state.players[p.id] && p.clubId === id);
       while (kept.length < SQUAD.size) {
+        // Free agents at the right level get the first chance; the summer counts as next season.
+        const position = positionToFill(kept, rng);
+        const signed = signFreeAgentFor(state, rng, id, position, tierQuality, state.season + 1);
+        if (signed) {
+          kept.push(signed);
+          continue;
+        }
         const young = rng.chance(0.3);
         const p = createPlayer(rng, {
-          id: newId(), clubId: id, nation: state.nation, position: positionToFill(kept, rng),
+          id: newId(), clubId: id, nation: state.nation, position,
           rating: tierQuality + rng.normal() * TIER_SPREAD * 0.5 - (young ? 6 : 0), age: young ? rng.int(17, 20) : undefined,
         }, nameTaken(state, id));
         state.players[p.id] = p;
@@ -965,6 +977,9 @@ export function beginNextSeason(state: GameState): void {
   if (club.finances.ticketPrice === defaultTicketPrice(oldTier)) club.finances.ticketPrice = defaultTicketPrice(newTier);
 
   state.season++;
+  const summerMoves = aiSummerTransfers(state, rng);
+  const summerLine = transferNewsLine(summerMoves, playerGroup(state).clubIds);
+  if (summerLine) addNews(state, `Summer transfers in the ${playerGroup(state).name}`, summerLine, 'neutral');
   topUpPools(state, rng);
   refreshTransferList(state, rng, true);
   topUpFreeManagers(state, rng);
@@ -1004,9 +1019,10 @@ export function expiringContractWarning(state: GameState, when: string): string 
 /** The player the board would sell if the overdraft runs its course: the most valuable one the club owns. */
 export function forcedSaleCandidate(state: GameState): Player | undefined {
   const club = playerClub(state);
-  return Object.values(state.players)
-    .filter((p) => p.clubId === club.id && !p.academy)
-    .sort((a, b) => playerValue(b) - playerValue(a))[0];
+  const squad = Object.values(state.players).filter((p) => p.clubId === club.id && !p.academy);
+  // The board sells someone who has been at the club a while, if it can.
+  const settled = squad.filter((p) => !movedThisSeason(state, p));
+  return (settled.length ? settled : squad).sort((a, b) => playerValue(b) - playerValue(a))[0];
 }
 
 /** Weeks left before the board forces a sale, counting this one. */
@@ -1043,6 +1059,7 @@ function overdraftSteps(state: GameState, rng: Rng): void {
   const buyerId = rng.pick(buyers);
   const fee = Math.round(playerValue(star) * 0.8);
   star.clubId = buyerId;
+  star.movedSeason = transferSeason(state);
   star.loan = undefined;
   star.listed = false;
   star.transferRequest = undefined;
@@ -1201,6 +1218,8 @@ export function migrate(state: GameState): GameState {
     migrateSponsors(state, rng);
     state.rngState = rng.state;
   }
+  // Saves from before AI clubs traded start with an empty feed.
+  state.leagueTransfers ??= [];
   // Saves from before club events start with none.
   eventsOf(state);
   // Saves from before the Onomaverse names: give duplicate players new names, once.

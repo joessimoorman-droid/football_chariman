@@ -7,8 +7,9 @@ import {
   unassignScout, visiblePlayers,
 } from '../../game/scouting';
 import { staffOf } from '../../game/staff';
+import { NATIONS } from '../../game/nations';
 import {
-  acceptBid, askingPrice, counterBid, freeAgents, LISTED_PRICE, managerWishlist, ownListed, playerValue, refusesToTalk, setListed, transferListed,
+  acceptBid, askingPrice, counterBid, freeAgents, LISTED_PRICE, managerWishlist, ownListed, playerValue, outOfReach, refusesToTalk, setListed, transferListed,
   underEmbargo, wageDemand, windowOpen, windowText,
 } from '../../game/transfers';
 import type { GameState, Player, Position, ScoutFilters } from '../../game/types';
@@ -67,7 +68,7 @@ function Market({ g, update }: ScreenProps) {
   const list = pool
     .filter((p) => !region || p.region === region)
     .filter((p) => !shortlistOnly || shortlist.has(p.id))
-    .filter((p) => showStars || shortlist.has(p.id) || !refusesToTalk(g, p));
+    .filter((p) => showStars || shortlist.has(p.id) || !outOfReach(g, p));
 
   const b = bandCache(g);
   const asks = new Map<number, number>();
@@ -568,6 +569,23 @@ function OwnList({ g, update, onPick }: ScreenProps & { onPick: (p: Player) => v
 }
 
 function History({ g }: { g: GameState }) {
+  const [scope, setScope] = useState<'mine' | 'league'>('mine');
+  return (
+    <>
+      <div className="segmented">
+        <button className={scope === 'mine' ? 'on' : ''} onClick={() => setScope('mine')}>
+          Your club
+        </button>
+        <button className={scope === 'league' ? 'on' : ''} onClick={() => setScope('league')}>
+          Around the league
+        </button>
+      </div>
+      {scope === 'mine' ? <OwnHistory g={g} /> : <LeagueHistory g={g} />}
+    </>
+  );
+}
+
+function OwnHistory({ g }: { g: GameState }) {
   if (g.transferLog.length === 0) return <div className="notice">No transfers yet.</div>;
   return (
     <Card>
@@ -584,5 +602,44 @@ function History({ g }: { g: GameState }) {
         </div>
       ))}
     </Card>
+  );
+}
+
+/** Moves between the other clubs, newest first, filterable by division. */
+function LeagueHistory({ g }: { g: GameState }) {
+  const ownTier = g.groups.find((grp) => grp.clubIds.includes(g.playerClubId))?.tier ?? 0;
+  const [tier, setTier] = useState<number>(ownTier);
+  const tierNames = new Map<number, string>(NATIONS[g.nation].tiers.map((t) => [t.tier, t.name]));
+  const moves = (g.leagueTransfers ?? []).filter((t) => !tier || t.tier === tier).slice(0, 60);
+  return (
+    <>
+      <select className="select" value={tier} onChange={(e) => setTier(Number(e.target.value))}>
+        <option value={0}>All divisions</option>
+        {[...tierNames.entries()].sort((a, b) => a[0] - b[0]).map(([t, name]) => (
+          <option key={t} value={t}>
+            {name}
+            {t === ownTier ? ' (your league)' : ''}
+          </option>
+        ))}
+      </select>
+      {moves.length === 0 ? (
+        <div className="notice">No moves between other clubs here yet. Clubs buy and sell in the summer and winter windows.</div>
+      ) : (
+        <Card>
+          {moves.map((t, i) => (
+            <div key={i} className="staff-row">
+              <span className="tag">{t.position}</span>
+              <div className="staff-main">
+                <div className="staff-name">{t.playerName}</div>
+                <div className="staff-sub">
+                  {t.fromId ? `${t.fromName} → ${t.toName}` : `Free agent → ${t.toName}`} · {t.season}/{String(t.season + 1).slice(2)}
+                </div>
+              </div>
+              <b>{t.fee ? formatMoney(g, t.fee) : 'Free'}</b>
+            </div>
+          ))}
+        </Card>
+      )}
+    </>
   );
 }
