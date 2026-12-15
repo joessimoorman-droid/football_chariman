@@ -143,6 +143,16 @@ describe('managers', () => {
     expect(playerClub(s).managerId).toBe(free.manager.id);
     expect(s.freeManagers).not.toContain(current.id);
   });
+
+  it('replaces a caretaker with a free agent while overdrawn', () => {
+    const s = newGame();
+    s.managers[playerClub(s).managerId].name += ' (caretaker)';
+    const free = managerMarket(s).find((x) => !x.clubName && !x.refuses)!;
+    playerClub(s).finances.balance = -2_000_000;
+    expect(appointManager(s, free.manager.id, managerWageDemand(s, free.manager), 2)).toBeNull();
+    expect(playerClub(s).finances.balance).toBe(-2_000_000);
+    expect(playerClub(s).managerId).toBe(free.manager.id);
+  });
 });
 
 describe('youth academy', () => {
