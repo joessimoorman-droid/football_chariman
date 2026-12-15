@@ -1,3 +1,5 @@
+import type { Difficulty } from './types';
+
 // Every number worth tuning lives here, so balancing never means hunting
 // through the engine.
 
@@ -78,6 +80,30 @@ export const FINANCE = {
   promotionBonus: [0, 0, 8_000_000, 1_200_000, 250_000, 60_000],
 };
 
+/** How results grow or shrink a fanbase (see fanbaseChange in engine.ts). */
+export const FANS = {
+  /** Share of the fanbase won by a win, or lost by a defeat, against a club with as many fans. */
+  perResult: 0.006,
+  /** How strongly the opponent's size changes that: (their fans / ours) to this power. */
+  sizePower: 1,
+  /** The size ratio counts only within this range, so one match never swings too far. */
+  minRatio: 0.2,
+  maxRatio: 5,
+  /** A draw moves the fanbase by this share of the difference between a win and a defeat. */
+  drawShare: 0.3,
+  minFanbase: 200,
+};
+
+/** How a player's wage demand on a new contract builds on what he earns now (see wageDemand in transfers.ts). */
+export const RENEWAL = {
+  /** Share of the gap between his current wage and his market wage he asks to close. */
+  gapShare: 0.4,
+  /** Never more than this multiple of his current wage... */
+  maxRaise: 3,
+  /** ...unless he is better than your best-paid player: then he wants this much more than him (never above his market wage). */
+  overTopEarner: 1.2,
+};
+
 /** Weekly wage for a player of a given rating. */
 export function wageFor(rating: number): number {
   const raw = 40 * Math.pow(1.13, rating - 30);
@@ -96,10 +122,43 @@ export function roundNice(n: number): number {
 }
 
 export const SETUP = {
-  /** Points to spread over the seven sliders, by difficulty. */
-  budget: { Easy: 42, Normal: 32, Hard: 24 },
+  /**
+   * Points to spread over the sliders, by difficulty. The training ground and
+   * academy start at the difficulty's facility level and a point buys one
+   * level more, up to the difficulty's facility cap.
+   */
+  budget: { Easy: 34, Normal: 25, Hard: 17 },
   sliderMax: 10,
 };
+
+/** The setup sliders that are facility levels rather than 0-10 strengths. */
+export const FACILITY_SLIDERS = ['training', 'academy'] as const;
+
+/**
+ * Everything difficulty changes after setup.
+ * - facilityStart / facilityMax: training ground and academy level at the start,
+ *   and the highest level setup points can buy.
+ * - wage: multiplier on what players at your club earn and ask for.
+ * - ambition: how keen players are on a bigger move (sulking after a blocked
+ *   move, the chance they push for one).
+ * - loyalty: how much players stick with the club (transfer requests, how much
+ *   a loyal player gives up on a new contract).
+ */
+export const DIFFICULTY: Record<Difficulty, { facilityStart: number; facilityMax: number; wage: number; ambition: number; loyalty: number }> = {
+  Easy: { facilityStart: 2, facilityMax: 6, wage: 0.8, ambition: 0.6, loyalty: 1.4 },
+  Normal: { facilityStart: 2, facilityMax: 4, wage: 1, ambition: 1, loyalty: 1 },
+  Hard: { facilityStart: 1, facilityMax: 1, wage: 1.2, ambition: 1.4, loyalty: 0.6 },
+};
+
+/** Difficulty settings of a game (older saves without one play as Normal). */
+export function difficultyOf(state: { difficulty?: Difficulty }): (typeof DIFFICULTY)[Difficulty] {
+  return DIFFICULTY[state.difficulty ?? 'Normal'] ?? DIFFICULTY.Normal;
+}
+
+/** What a player of this rating earns at your club, with the difficulty's wage level. */
+export function clubWageFor(state: { difficulty?: Difficulty }, rating: number): number {
+  return wageFor(rating) * difficultyOf(state).wage;
+}
 
 export const CUPS = {
   /** Domestic cup prize for winning a tie, by rounds still to come after it (0 = winning the final). Scaled by the nation's money. */

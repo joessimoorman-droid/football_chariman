@@ -1,12 +1,12 @@
 import { useMemo, useState } from 'react';
-import { SETUP } from '../game/config';
+import { DIFFICULTY, FACILITY_SLIDERS, SETUP } from '../game/config';
 import { clubName, townName } from '../game/names';
 import { fullNameOf, generateName } from '../game/personNames';
 import { NATIONS, NATION_IDS } from '../game/nations';
 import { Rng } from '../game/rng';
 import type { Badge as BadgeT, Difficulty, NationId, SetupSliders } from '../game/types';
 import {
-  BADGE_ICONS, BADGE_SHAPES, fitToBudget, KIT_COLOURS, PRESETS, randomSliders, SLIDER_LABELS, sliderTotal, type NewGameOptions,
+  BADGE_ICONS, BADGE_SHAPES, fitToBudget, KIT_COLOURS, PRESETS, randomSliders, SLIDER_LABELS, sliderMaxFor, sliderTotal, type NewGameOptions,
 } from '../game/worldgen';
 import { Badge, textOn } from './common';
 import { Flag } from './Flag';
@@ -78,7 +78,7 @@ export function Setup({ slot, onCancel, onStart }: { slot: number; onCancel: () 
 
   const setSlider = (k: keyof SetupSliders, v: number) => {
     const others = sliderTotal(sliders) - sliders[k];
-    const capped = Math.min(v, budget - others);
+    const capped = Math.min(v, budget - others, sliderMaxFor(k, difficulty));
     setSliders({ ...sliders, [k]: Math.max(0, capped) });
   };
 
@@ -188,7 +188,7 @@ export function Setup({ slot, onCancel, onStart }: { slot: number; onCancel: () 
         <div className="stack">
           <h2>Club resources</h2>
           <div className="field">
-            <span>Difficulty sets how many points you can spend</span>
+            <span>Difficulty sets your points, facility levels, wages and how ambitious players are</span>
             <div className="segmented">
               {(['Easy', 'Normal', 'Hard'] as Difficulty[]).map((d) => (
                 <button
@@ -216,27 +216,38 @@ export function Setup({ slot, onCancel, onStart }: { slot: number; onCancel: () 
             </button>
           </div>
           <div className={`points-left ${left === 0 ? 'done' : ''}`}>{left} points left</div>
-          {(Object.keys(SLIDER_LABELS) as (keyof SetupSliders)[]).map((k) => (
-            <div key={k} className="slider-row">
-              <div className="slider-label">
-                <b>{SLIDER_LABELS[k]}</b>
-                <span className="muted">{SLIDER_HINTS[k]}</span>
-              </div>
-              <div className="slider-control">
-                <button className="step-btn" onClick={() => setSlider(k, sliders[k] - 1)} disabled={sliders[k] <= 0} aria-label={`Less ${SLIDER_LABELS[k]}`}>
-                  −
-                </button>
-                <div className="pips">
-                  {Array.from({ length: SETUP.sliderMax }, (_, i) => (
-                    <span key={i} className={i < sliders[k] ? 'on' : ''} onClick={() => setSlider(k, i + 1)} />
-                  ))}
+          {(Object.keys(SLIDER_LABELS) as (keyof SetupSliders)[]).map((k) => {
+            const facility = (FACILITY_SLIDERS as readonly string[]).includes(k);
+            const diff = DIFFICULTY[difficulty];
+            // Facilities show their level: the difficulty's starting level is free, points buy more up to its cap.
+            const base = facility ? diff.facilityStart : 0;
+            const max = sliderMaxFor(k, difficulty);
+            const pips = facility ? diff.facilityMax : SETUP.sliderMax;
+            return (
+              <div key={k} className="slider-row">
+                <div className="slider-label">
+                  <b>{SLIDER_LABELS[k]}{facility ? ` · level ${base + sliders[k]}` : ''}</b>
+                  <span className="muted">
+                    {SLIDER_HINTS[k]}
+                    {facility && (max > 0 ? ` (level ${base} free, up to ${diff.facilityMax} on ${difficulty})` : ` (level ${base} on ${difficulty})`)}
+                  </span>
                 </div>
-                <button className="step-btn" onClick={() => setSlider(k, sliders[k] + 1)} disabled={sliders[k] >= SETUP.sliderMax || left <= 0} aria-label={`More ${SLIDER_LABELS[k]}`}>
-                  +
-                </button>
+                <div className="slider-control">
+                  <button className="step-btn" onClick={() => setSlider(k, sliders[k] - 1)} disabled={sliders[k] <= 0} aria-label={`Less ${SLIDER_LABELS[k]}`}>
+                    −
+                  </button>
+                  <div className="pips">
+                    {Array.from({ length: pips }, (_, i) => (
+                      <span key={i} className={i < base + sliders[k] ? 'on' : ''} onClick={() => setSlider(k, Math.max(0, i + 1 - base))} />
+                    ))}
+                  </div>
+                  <button className="step-btn" onClick={() => setSlider(k, sliders[k] + 1)} disabled={sliders[k] >= max || left <= 0} aria-label={`More ${SLIDER_LABELS[k]}`}>
+                    +
+                  </button>
+                </div>
               </div>
-            </div>
-          ))}
+            );
+          })}
           <p className="fineprint">Training ground and academy matter from the first summer: they shape monthly player growth and the youth intake.</p>
         </div>
       )}

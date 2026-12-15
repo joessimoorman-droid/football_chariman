@@ -1,4 +1,4 @@
-import { FINANCE, SQUAD, TIER_QUALITY, TIER_SPREAD, wageFor } from './config';
+import { FANS, FINANCE, SQUAD, TIER_QUALITY, TIER_SPREAD, wageFor } from './config';
 import {
   addMoney, closeSeason, closeWeek, defaultTicketPrice, foldSummerIntoLastSeason, formatMoney, expectedAttendance, prizeMoney, seasonTicketHolders, seasonTicketPrice, tvPerWeek,
   formatWage,
@@ -252,8 +252,9 @@ export function playWeek(state: GameState): WeekReport {
       f.played = true;
       f.homeGoals = result.homeGoals;
       f.awayGoals = result.awayGoals;
-      updateClubAfterMatch(homeClub, result.homeGoals, result.awayGoals);
-      updateClubAfterMatch(awayClub, result.awayGoals, result.homeGoals);
+      const homeFans = homeClub.fanbase;
+      updateClubAfterMatch(homeClub, result.homeGoals, result.awayGoals, awayClub.fanbase);
+      updateClubAfterMatch(awayClub, result.awayGoals, result.homeGoals, homeFans);
 
       if (homeClub.isPlayer && groundClosed) {
         // Played at the opponent's ground: half of what a home match would bring.
@@ -359,11 +360,29 @@ export function playMidweek(state: GameState): WeekReport {
   return { playerMatch: cup.playerMatch, groupResults: cup.results };
 }
 
-export function updateClubAfterMatch(club: Club, scored: number, conceded: number): void {
+/**
+ * Fans won or lost by a result, as a multiplier on the fanbase. Results count
+ * for more against a club with a different-sized following: beating a bigger
+ * club wins many new fans, losing to a smaller one loses many. Over a season
+ * this pulls every fanbase towards the size of the clubs it plays, and a cup
+ * run against big clubs lets a small club get ahead.
+ */
+export function fanbaseChange(own: number, opponent: number, scored: number, conceded: number): number {
+  const { perResult, sizePower, minRatio, maxRatio, drawShare } = FANS;
+  const ratio = Math.max(minRatio, Math.min(maxRatio, opponent / Math.max(1, own)));
+  const up = perResult * Math.pow(ratio, sizePower);
+  const down = perResult / Math.pow(ratio, sizePower);
+  if (scored > conceded) return 1 + up;
+  if (scored < conceded) return 1 - down;
+  // A draw with a bigger club is a good day; with a smaller one, a poor one.
+  return 1 + (up - down) * drawShare;
+}
+
+export function updateClubAfterMatch(club: Club, scored: number, conceded: number, opponentFanbase = club.fanbase): void {
   const win = scored > conceded;
   const loss = scored < conceded;
   club.fanMood = Math.max(5, Math.min(100, club.fanMood + (win ? 4 : loss ? -4 : 0)));
-  club.fanbase = Math.round(club.fanbase * (win ? 1.0025 : loss ? 0.9985 : 1));
+  club.fanbase = Math.max(FANS.minFanbase, Math.round(club.fanbase * fanbaseChange(club.fanbase, opponentFanbase, scored, conceded)));
 }
 
 /**

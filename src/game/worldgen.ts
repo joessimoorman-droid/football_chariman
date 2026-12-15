@@ -1,6 +1,6 @@
 import { dressingRoomOf } from './dressingRoom';
 import { stadiumCapacity, stadiumFor } from './stadium';
-import { managerWageFor, SETUP, TIER_QUALITY, TIER_SPREAD } from './config';
+import { DIFFICULTY, FACILITY_SLIDERS, managerWageFor, SETUP, TIER_QUALITY, TIER_SPREAD } from './config';
 import { TYPICAL_FANBASE } from './finance';
 import { NATIONS, groupLabel } from './nations';
 import { shortName, uniqueClubName } from './names';
@@ -46,19 +46,33 @@ export function sliderTotal(s: SetupSliders): number {
   return Object.values(s).reduce((a, b) => a + b, 0);
 }
 
+/** Most points one slider can take at this difficulty (facilities are capped lower). */
+export function sliderMaxFor(key: keyof SetupSliders, difficulty: Difficulty): number {
+  if ((FACILITY_SLIDERS as readonly string[]).includes(key)) {
+    const d = DIFFICULTY[difficulty];
+    return d.facilityMax - d.facilityStart;
+  }
+  return SETUP.sliderMax;
+}
+
+/** Most points the sliders can take in total at this difficulty. */
+function capacity(difficulty: Difficulty): number {
+  return (Object.keys(SLIDER_LABELS) as (keyof SetupSliders)[]).reduce((a, k) => a + sliderMaxFor(k, difficulty), 0);
+}
+
 /** Scale a preset so it spends exactly the difficulty's budget. */
 export function fitToBudget(s: SetupSliders, difficulty: Difficulty): SetupSliders {
-  const budget = SETUP.budget[difficulty];
+  const budget = Math.min(SETUP.budget[difficulty], capacity(difficulty));
   const keys = Object.keys(s) as (keyof SetupSliders)[];
-  const total = sliderTotal(s);
+  const total = Math.max(1, sliderTotal(s));
   const out = { ...s };
-  for (const k of keys) out[k] = Math.min(SETUP.sliderMax, Math.floor((s[k] * budget) / total));
+  for (const k of keys) out[k] = Math.min(sliderMaxFor(k, difficulty), Math.floor((s[k] * budget) / total));
   let left = budget - sliderTotal(out);
   const order = [...keys].sort((a, b) => s[b] - s[a]);
   let i = 0;
-  while (left > 0 && i < 100) {
+  while (left > 0 && i < 200) {
     const k = order[i % order.length];
-    if (out[k] < SETUP.sliderMax) {
+    if (out[k] < sliderMaxFor(k, difficulty)) {
       out[k]++;
       left--;
     }
@@ -70,10 +84,10 @@ export function fitToBudget(s: SetupSliders, difficulty: Difficulty): SetupSlide
 export function randomSliders(rng: Rng, difficulty: Difficulty): SetupSliders {
   const s: SetupSliders = { cash: 0, squad: 0, stadium: 0, training: 0, academy: 0, fanbase: 0, sponsors: 0 };
   const keys = Object.keys(s) as (keyof SetupSliders)[];
-  let left = SETUP.budget[difficulty];
+  let left = Math.min(SETUP.budget[difficulty], capacity(difficulty));
   while (left > 0) {
     const k = rng.pick(keys);
-    if (s[k] < SETUP.sliderMax) {
+    if (s[k] < sliderMaxFor(k, difficulty)) {
       s[k]++;
       left--;
     }
@@ -186,14 +200,20 @@ export function createWorld(opts: NewGameOptions): GameState {
           club.stadiumCapacity = 1000 + s.stadium * 450;
           club.fanbase = 500 + s.fanbase * 280;
           club.sponsorStrength = s.sponsors;
-          club.trainingGround = 1 + Math.round(s.training * 0.9);
-          club.academy = 1 + Math.round(s.academy * 0.9);
+          // Facilities start low on every difficulty: setup points buy a few levels on top.
+          const diff = DIFFICULTY[opts.difficulty];
+          club.trainingGround = diff.facilityStart + Math.min(s.training, diff.facilityMax - diff.facilityStart);
+          club.academy = diff.facilityStart + Math.min(s.academy, diff.facilityMax - diff.facilityStart);
           club.reputation = 18 + Math.round((s.fanbase + s.stadium) / 2);
           managers[managerId] = createManager(rng, managerId, opts.nation, TIER_QUALITY[5] + nation.strength + rng.normal() * 3, people);
         }
 
         const squad = createSquad(rng, newId, id, opts.nation, squadQuality, people);
-        for (const p of squad) players[p.id] = p;
+        for (const p of squad) {
+          // Your own players are paid at the difficulty's wage level.
+          if (isPlayer) p.wage = Math.round(p.wage * DIFFICULTY[opts.difficulty].wage);
+          players[p.id] = p;
+        }
         clubs[id] = club;
         group.clubIds.push(id);
       }
