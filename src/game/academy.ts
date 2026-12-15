@@ -79,6 +79,24 @@ export function releaseFromAcademy(state: GameState, playerId: number): void {
   p.contractYears = 0;
 }
 
+/**
+ * Youngsters who will be too old for the academy when the next season starts
+ * (everyone ages a year over the summer). Loaned-out ones count too: they come
+ * back at the end of the season and then leave.
+ */
+export function academyLeavers(state: GameState): Player[] {
+  return Object.values(state.players).filter((p) => p.clubId === state.playerClubId && p.academy && p.age >= ACADEMY_LEAVE_AGE - 1);
+}
+
+/** Pop-up text naming the youngsters about to leave, or null when nobody is. */
+export function academyLeaverWarning(state: GameState, when: string): string | null {
+  const leavers = academyLeavers(state);
+  if (!leavers.length) return null;
+  const names = leavers.map((p) => `${fullName(p)} (${p.positions[0]}, ${p.age})`).join(', ');
+  const verb = leavers.length === 1 ? 'turns' : 'turn';
+  return `${names} ${verb} ${ACADEMY_LEAVE_AGE} over the summer and will leave the academy for nothing ${when}. Promote ${leavers.length === 1 ? 'him' : 'them'} to the first team under Squad → Academy to keep ${leavers.length === 1 ? 'him' : 'them'}.`;
+}
+
 /** Season start: academy graduates who are too old leave, and places are capped. */
 export function academySeasonStart(state: GameState): string[] {
   const club = state.clubs[state.playerClubId];

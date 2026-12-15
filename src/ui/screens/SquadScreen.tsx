@@ -19,7 +19,7 @@ import { ageCol, ageFilter, bandCache, moneyCol, moneyFilter, nameCol, posCol, p
 import { LoanSheet, LoansView } from './LoanSheet';
 import { PlayerHistory } from '../pages/PlayerHistory';
 import { loanedOut } from '../../game/loanOut';
-import { academyOf, academyPlaces, ACADEMY_LEAVE_AGE, intakeWeek, promoteToFirstTeam, releaseFromAcademy } from '../../game/academy';
+import { academyLeavers, academyOf, academyPlaces, ACADEMY_LEAVE_AGE, intakeWeek, promoteToFirstTeam, releaseFromAcademy } from '../../game/academy';
 
 type View = 'players' | 'lineup' | 'progress' | 'money' | 'mood';
 
@@ -708,6 +708,7 @@ function AcademyView({ g, update, onLoan }: ScreenProps & { onLoan: (p: Player) 
   const [picked, setPicked] = useState<Player | null>(null);
   const bands = bandCache(g);
   const weeksToIntake = intakeWeek(g) - g.week;
+  const leavers = academyLeavers(g);
   return (
     <>
       <Card title={`Youth academy, level ${club.academy}/10`}>
@@ -727,6 +728,11 @@ function AcademyView({ g, update, onLoan }: ScreenProps & { onLoan: (p: Player) 
         </p>
       </Card>
       {msg && <div className="talk-msg">{msg}</div>}
+      {leavers.length > 0 && (
+        <div className="talk-msg">
+          Leaving when the next season starts unless promoted: {leavers.map((p) => `${p.firstName} ${p.lastName}`).join(', ')}.
+        </div>
+      )}
       <PlayerTable
         id="academy"
         players={kids}
@@ -745,6 +751,7 @@ function AcademyView({ g, update, onLoan }: ScreenProps & { onLoan: (p: Player) 
               <div className="chips">
                 <span className="chip">{picked.positions.join(' · ')}</span>
                 <span className="chip">Age {picked.age}</span>
+                {leavers.includes(picked) && <span className="chip">Leaves this summer</span>}
                 <span className="chip">Potential {potentialText(bands(picked))}</span>
               </div>
             </div>

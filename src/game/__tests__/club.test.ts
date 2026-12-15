@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { academyOf, academyPlaces, firstTeamOf, promoteToFirstTeam, youthIntake } from '../academy';
+import { academyOf, academyPlaces, ACADEMY_LEAVE_AGE, firstTeamOf, promoteToFirstTeam, youthIntake } from '../academy';
 import { beginNextSeason, playerClub, playWeek, refuseResignation, resign, startSeason } from '../engine';
 import { appointManager, buyoutFee, isCaretaker, managerMarket, managerWageDemand } from '../managers';
 import { acceptSponsor, loanLimit, payOffLoan, sponsorIncome, takeLoan } from '../money';
@@ -198,6 +198,30 @@ describe('youth academy', () => {
     beginNextSeason(s);
     // Every club still has a manager.
     for (const c of Object.values(s.clubs)) expect(s.managers[c.managerId]).toBeTruthy();
+  });
+
+  it('warns ahead of academy youngsters leaving, and pops up when they go', () => {
+    const s = newGame();
+    const kids = youthIntake(s, new Rng(9));
+    const old = kids[0];
+    old.age = ACADEMY_LEAVE_AGE - 1;
+    const titles: string[] = [];
+    const warnedAt: number[] = [];
+    while (s.phase === 'season') {
+      playWeek(s);
+      for (const a of s.alerts ?? []) if (a.kind === 'youth' && a.body.includes(old.lastName)) {
+        titles.push(a.title);
+        warnedAt.push(s.seasonWeeks - s.week);
+      }
+      s.alerts = [];
+    }
+    expect(titles).toContain('Youngsters about to leave the academy');
+    expect(titles).toContain('Last chance to keep academy youngsters');
+    // The first warning comes with four league weeks still to play.
+    expect(warnedAt[0]).toBe(4);
+    beginNextSeason(s);
+    expect(s.players[old.id]?.clubId ?? 0).not.toBe(s.playerClubId);
+    expect((s.alerts ?? []).some((a) => a.title === 'Youngsters leave the academy' && a.body.includes(old.lastName))).toBe(true);
   });
 });
 
