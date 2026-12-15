@@ -617,7 +617,7 @@ export interface CareerRecord {
 /** Something worth a pop-up: the window opening or closing, a bid, a youth intake. */
 export interface GameAlert {
   id: number;
-  kind: 'windowOpen' | 'windowClosed' | 'bid' | 'youth' | 'sponsor' | 'deadline' | 'manager';
+  kind: 'windowOpen' | 'windowClosed' | 'bid' | 'youth' | 'sponsor' | 'deadline' | 'manager' | 'finance';
   title: string;
   body: string;
   tone: 'good' | 'bad' | 'neutral';

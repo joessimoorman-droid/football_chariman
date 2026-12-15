@@ -296,7 +296,6 @@ export function playWeek(state: GameState): WeekReport {
   }
   if (club.finances.balance < 0) {
     state.overdraftWeeks++;
-    if (state.overdraftWeeks === EMBARGO_AFTER_WEEKS) addNews(state, 'Transfer embargo', 'After two months in the red, the league bans you from buying players until the balance is positive again. You can still sell.', 'bad');
   } else state.overdraftWeeks = 0;
   if (state.week > 0 && state.week % 8 === 0) refreshStaffMarket(state, rng);
   if (state.week > 0 && state.week % 4 === 0) refreshTransferList(state, rng);
@@ -967,31 +966,63 @@ export function beginNextSeason(state: GameState): void {
 /** Bring saves from older versions up to date. */
 // ---------- money trouble, managers and the board ----------
 
-/** The overdraft gets worse in steps: interest, then an embargo, then a forced sale. */
+/** The player the board would sell if the overdraft runs its course: the most valuable one the club owns. */
+export function forcedSaleCandidate(state: GameState): Player | undefined {
+  const club = playerClub(state);
+  return Object.values(state.players)
+    .filter((p) => p.clubId === club.id && !p.academy)
+    .sort((a, b) => playerValue(b) - playerValue(a))[0];
+}
+
+/** Weeks left before the board forces a sale, counting this one. */
+export function weeksToForcedSale(state: GameState): number {
+  return FORCED_SALE_AFTER_WEEKS - (state.overdraftWeeks % FORCED_SALE_AFTER_WEEKS);
+}
+
+/** Warn the chairman, news feed and pop-up, as the overdraft heads for a forced sale. */
+function overdraftWarning(state: GameState, title: string, body: string): void {
+  addNews(state, title, body, 'bad');
+  pushAlert(state, 'finance', title, body, 'bad');
+}
+
+/** The overdraft gets worse in steps: interest, then an embargo, then a forced sale. Each step is announced in advance. */
 function overdraftSteps(state: GameState, rng: Rng): void {
   const club = playerClub(state);
-  if (state.overdraftWeeks === EMBARGO_AFTER_WEEKS) {
+  const w = state.overdraftWeeks;
+  if (w <= 0) return;
+  const left = weeksToForcedSale(state);
+  const star = forcedSaleCandidate(state);
+  const starName = star ? fullName(star) : 'your most valuable player';
+  const plural = (n: number) => `${n} week${n === 1 ? '' : 's'}`;
+  if (w === EMBARGO_AFTER_WEEKS) {
     state.boardTrust = Math.max(0, state.boardTrust - 5);
     club.fanMood = Math.max(5, club.fanMood - 5);
+    overdraftWarning(state, 'Transfer embargo', `After two months in the red, the league bans you from buying players until the balance is positive again. You can still sell. If the balance is still below zero in ${plural(left)}, the board will sell ${starName}.`);
+  } else if (w % FORCED_SALE_AFTER_WEEKS === 1) {
+    overdraftWarning(state, 'The club is in the red', `The balance has dropped below zero. You pay interest every week you stay there. Get it back above zero within ${plural(left)}, or the board will sell ${starName} to cover the debt. Sell players, take a bank loan or cut costs in the Finances tab.`);
+  } else if (left === 4 || left === 1) {
+    overdraftWarning(state, left === 1 ? 'Final warning: forced sale next week' : `Forced sale in ${plural(left)}`, `The board will sell ${starName} below their value if the balance is still below zero ${left === 1 ? 'after next week' : `in ${plural(left)}`}. Sell players, take a bank loan or cut costs to stop it.`);
   }
-  if (state.overdraftWeeks > 0 && state.overdraftWeeks % FORCED_SALE_AFTER_WEEKS === 0) {
-    const squad = squadOf(state, club.id).sort((a, b) => playerValue(b) - playerValue(a));
-    const star = squad[0];
-    if (!star) return;
-    const buyers = state.groups.filter((g) => g.tier < playerGroup(state).tier || g.tier === 1).flatMap((g) => g.clubIds).filter((id) => id !== club.id);
-    const buyerId = rng.pick(buyers);
-    const fee = Math.round(playerValue(star) * 0.8);
-    star.clubId = buyerId;
-    star.sellOnPct = undefined;
-    star.releaseClause = undefined;
-    star.contractYears = 3;
-    star.wage = Math.round(wageFor(star.rating));
-    addMoney(club, 'Player sales', fee);
-    state.transferLog.unshift({ season: state.season, week: state.week, playerName: fullName(star), fromName: club.name, toName: state.clubs[buyerId].name, fee, direction: 'out' });
-    state.boardTrust = Math.max(0, state.boardTrust - 10);
-    club.fanMood = Math.max(5, club.fanMood - 10);
-    addNews(state, 'Forced sale', `With the club deep in the red for months, the board sold ${fullName(star)} to ${state.clubs[buyerId].name} for ${formatMoney(state, fee)}, below their value.`, 'bad');
-  }
+  if (w % FORCED_SALE_AFTER_WEEKS !== 0 || !star) return;
+  const buyers = state.groups.filter((g) => g.tier < playerGroup(state).tier || g.tier === 1).flatMap((g) => g.clubIds).filter((id) => id !== club.id);
+  const buyerId = rng.pick(buyers);
+  const fee = Math.round(playerValue(star) * 0.8);
+  star.clubId = buyerId;
+  star.loan = undefined;
+  star.listed = false;
+  star.transferRequest = undefined;
+  star.sellOnPct = undefined;
+  star.releaseClause = undefined;
+  star.contractYears = 3;
+  star.wage = Math.round(wageFor(star.rating));
+  state.incomingBids = state.incomingBids.filter((b) => b.playerId !== star.id);
+  addMoney(club, 'Player sales', fee);
+  state.transferLog.unshift({ season: state.season, week: state.week, playerName: fullName(star), fromName: club.name, toName: state.clubs[buyerId].name, fee, direction: 'out' });
+  state.boardTrust = Math.max(0, state.boardTrust - 10);
+  club.fanMood = Math.max(5, club.fanMood - 10);
+  const body = `After ${plural(w)} in the red, the board sold ${fullName(star)} to ${state.clubs[buyerId].name} for ${formatMoney(state, fee)}, below their value. ${club.finances.balance < 0 ? `The balance is still below zero, so they will sell again in ${plural(FORCED_SALE_AFTER_WEEKS)} unless it recovers.` : 'The balance is back above zero.'}`;
+  addNews(state, 'Forced sale', body, 'bad');
+  pushAlert(state, 'finance', 'Forced sale', body, 'bad');
 }
 
 export const FORCED_SALE_AFTER_WEEKS = 16;
