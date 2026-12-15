@@ -33,7 +33,7 @@ import { endLoan, loanWageBill, nonLeagueWeek, playingClubId, returnFinishedLoan
 import {
   adjustRelation, aiManagerChanges, maybePoach, relationFactor, topUpFreeManagers,
 } from './managers';
-import { refreshSponsorOffers, repayLoans, sponsorIncome, sponsorNewSeason, sponsorSeasonEnd } from './money';
+import { migrateSponsors, refreshSponsorOffers, repayLoans, sponsorIncome, sponsorNewSeason, sponsorSeasonEnd } from './money';
 import { effectMultiplier, eventsOf, eventsWeek } from './events';
 import { pushAlert } from './alerts';
 import {
@@ -151,10 +151,7 @@ function setObjective(state: GameState, idx: Map<number, Player[]>): void {
 export function startSeason(state: GameState): void {
   const rng = new Rng(state.rngState);
   const weekBefore = state.week;
-  if (state.freeManagers.length === 0) {
-    topUpFreeManagers(state, rng);
-    refreshSponsorOffers(state, rng);
-  }
+  if (state.freeManagers.length === 0) topUpFreeManagers(state, rng);
   if (!Object.values(state.players).some((p) => p.listed)) refreshTransferList(state, rng, true);
   const L = leagueWeeks(state.nation);
   state.seasonWeeks = PRESEASON_WEEKS + L;
@@ -167,6 +164,8 @@ export function startSeason(state: GameState): void {
   const idx = squadIndex(state);
   setObjective(state, idx);
   setupCups(state, rng);
+  // Sponsor targets need this season's fixtures and cup draw.
+  refreshSponsorOffers(state, rng);
 
   // Season tickets are paid up front.
   const club = playerClub(state);
@@ -555,6 +554,8 @@ export function endSeason(state: GameState): void {
     }
   }
   startPlayoffs(state, po);
+  // Sponsor offers were for the season just finished; new ones come with next season's targets.
+  state.sponsorOffers = [];
 
   // Reputation for every club follows tier and finish.
   for (const rule of nation.tiers) {
@@ -629,7 +630,7 @@ function seasonResult(state: GameState, promotedNow: boolean, relegatedNow: bool
   addMoney(club, 'Prize money', prize);
   if (promotedNow) addMoney(club, 'Prize money', Math.round(FINANCE.promotionBonus[tier] * nation.money));
   state.boardTrust = Math.max(0, Math.min(100, state.boardTrust + (met ? (achieved > state.objective ? 15 : 10) : oneBelow ? 0 : -12)));
-  for (const line of sponsorSeasonEnd(state, promotedNow || champions)) addNews(state, 'Sponsor bonus', line, 'good');
+  for (const line of sponsorSeasonEnd(state, promotedNow, champions)) addNews(state, line.met ? 'Sponsor bonus' : 'Sponsor target missed', line.text, line.met ? 'good' : 'neutral');
   if (promotedNow) state.trophies.push(`Promotion from the ${s.groupName}, ${s.season}/${String(s.season + 1).slice(2)}`);
   if (position === 1) state.trophies.push(`${s.groupName} champions, ${s.season}/${String(s.season + 1).slice(2)}`);
   adjustRelation(state, met ? 8 : -8);
@@ -955,7 +956,6 @@ export function beginNextSeason(state: GameState): void {
   for (const line of academySeasonStart(state)) addNews(state, 'Academy', line, 'neutral');
   const ended = sponsorNewSeason(state);
   if (ended.length) addNews(state, 'Sponsor deals ended', `${ended.join(', ')}. New offers are waiting in the Club tab.`, 'neutral');
-  refreshSponsorOffers(state, rng);
   refreshStaffMarket(state, rng);
   state.rngState = rng.state;
   startSeason(state);
@@ -1159,6 +1159,12 @@ export function migrate(state: GameState): GameState {
       const step = cc && cc.season === state.season ? cc.step : CONTINENTAL_STEPS;
       state.week = state.seasonWeeks + (step < CONTINENTAL_STEPS ? continentalStepWeek(step) : 0);
     }
+  }
+  // Saves from before sponsor targets: replace the old offers.
+  {
+    const rng = new Rng(state.rngState);
+    migrateSponsors(state, rng);
+    state.rngState = rng.state;
   }
   // Saves from before club events start with none.
   eventsOf(state);
