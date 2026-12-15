@@ -424,8 +424,29 @@ export interface SponsorDeal {
   company: string;
   perWeek: number;
   seasons: number; // seasons left, counting the current one
-  /** Extra share of the yearly value paid on promotion. */
+  /** Old multi-season deals only: extra share of the yearly value paid on promotion. */
   promotionBonusPct?: number;
+  /** Season deals: the target that pays the bonus at the end of the season. */
+  target?: SponsorTarget;
+  /** Paid once at season end if the target is met. */
+  bonus?: number;
+  /** Set once the target is settled at season end. */
+  outcome?: 'met' | 'missed';
+}
+
+export type SponsorTargetKind = 'position' | 'promotion' | 'goalsFor' | 'goalsAgainst' | 'homeWin' | 'cupRound';
+
+/**
+ * position: finish at or above value. promotion: go up. goalsFor: score at least
+ * value league goals. goalsAgainst: concede at most value. homeWin: beat club
+ * value at home in the league. cupRound: reach cup round index value (the number
+ * of rounds means win the cup).
+ */
+export interface SponsorTarget {
+  kind: SponsorTargetKind;
+  value: number;
+  label: string;
+  season: number;
 }
 
 export interface Loan {
