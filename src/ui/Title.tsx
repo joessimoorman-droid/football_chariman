@@ -7,7 +7,7 @@ import { deleteSave, importSave, listSaves, storageIsPersistent, type SaveMeta }
 import { downloadSlot } from './backup';
 import { textOn } from './common';
 import { GameVersion } from './GameVersion';
-import { AchievementsButton } from './Achievements';
+import { ProfileButton } from './Unlocks';
 import { refreshProfile } from './profileStore';
 
 export function Title({ onNew, onLoad, cloudBusy }: { onNew: (slot: number) => void; onLoad: (slot: number) => void; cloudBusy: Promise<unknown> }) {
@@ -277,7 +277,7 @@ export function Title({ onNew, onLoad, cloudBusy }: { onNew: (slot: number) => v
         ) : (
           <div className="notice">All 3 save slots are in use. Delete one to start a new career or restore a backup.</div>
         )}
-        <AchievementsButton />
+        <ProfileButton allowReset />
       </div>
       <p className="fineprint">
         Fictional clubs and players in real countries.{' '}

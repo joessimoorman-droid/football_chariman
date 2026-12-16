@@ -621,6 +621,8 @@ export interface CareerAchievements {
   bottomAtHalfway?: number;
   /** The manager in charge and since when (season*100+week), to see how long the chairman stands by him. */
   manager?: { id: number; since: number };
+  /** Real time (ms) the chairman profile first saw this career, so a profile reset can leave older careers out. */
+  since?: number;
 }
 
 /** A club legend: totals for one player across their seasons at the chairman's club. */

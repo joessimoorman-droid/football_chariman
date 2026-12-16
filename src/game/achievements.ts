@@ -2,21 +2,19 @@
 // good. Every achievement lives in this file: its name, how to earn it and the
 // check that says it has been earned.
 //
-// A career keeps the ones it earned in state.achievements; the chairman
+// Every difficulty counts: only the achievements that name a difficulty need
+// it. A career keeps the ones it earned in state.achievements; the chairman
 // profile (profile.ts) keeps them across careers. Checks only read the game
 // state, so they can run after every week and every action, and a goal for a
 // later scenario can use the same conditions.
 
 import { computeTable } from './league';
-import { NATIONS } from './nations';
-import type { CareerAchievements, Club, FinanceSeason, GameState, MatchResult, Player } from './types';
+import { NATION_IDS, NATIONS } from './nations';
+import type { CareerAchievements, Club, FinanceSeason, GameState, MatchResult, NationId, Player } from './types';
 
-export type AchievementGroup = 'First steps' | 'Climbing' | 'Nations' | 'Matches' | 'Squad' | 'Money' | 'Boardroom';
+export type AchievementGroup = 'First steps' | 'Climbing' | 'Nations' | 'Matches' | 'Squad' | 'Money' | 'Boardroom' | 'Nation titles';
 
-export const ACHIEVEMENT_GROUPS: AchievementGroup[] = ['First steps', 'Climbing', 'Nations', 'Matches', 'Squad', 'Money', 'Boardroom'];
-
-/** The only group an Easy career can earn. */
-export const EASY_GROUP: AchievementGroup = 'First steps';
+export const ACHIEVEMENT_GROUPS: AchievementGroup[] = ['First steps', 'Climbing', 'Nations', 'Matches', 'Squad', 'Money', 'Boardroom', 'Nation titles'];
 
 /** One finished league season of the chairman's club. */
 export interface SeasonLine {
@@ -44,12 +42,14 @@ export interface CareerFacts {
   league: { position: number; size: number; played: number; lost: number; games: number };
 }
 
-/** What the profile checks look at: top-tier titles by nation, on Normal and on Hard. */
+/** What the profile checks look at: top-tier titles by nation and by the difficulty they were won on. */
 export interface ProfileFacts {
   /** Every nation in the game. */
   nations: string[];
-  /** Nations with a top-tier title on Normal or Hard. */
+  /** Nations with a top-tier title on any difficulty. */
   titles: string[];
+  /** Nations with a top-tier title on Normal or Hard. */
+  normalTitles: string[];
   /** Nations with a top-tier title on Hard. */
   hardTitles: string[];
 }
@@ -66,6 +66,9 @@ export interface Achievement {
   profile?: (p: ProfileFacts) => boolean;
   /** Earned at a set moment instead of by a check (see noteMatch). */
   moment?: true;
+  /** For a nation's title achievements: the nation, and the lowest difficulty that earns it. */
+  nation?: NationId;
+  level?: 'Easy' | 'Normal';
 }
 
 const MILLION = 1_000_000;
@@ -113,8 +116,9 @@ function cupScalps(f: CareerFacts): number[] {
   return out;
 }
 
-export const ACHIEVEMENTS: Achievement[] = [
-  // ---------- First steps: the only group an Easy career can earn ----------
+/** The achievements that are the same whichever nations the game has. */
+const GENERAL: Achievement[] = [
+  // ---------- First steps ----------
   { id: 'up_we_go', group: 'First steps', name: 'Up we go', how: 'Win a first promotion.', career: (f) => f.seasons.some(promoted) },
   {
     id: 'silverware', group: 'First steps', name: 'Silverware', how: 'Win any trophy: a league title or a cup.',
@@ -231,6 +235,26 @@ export const ACHIEVEMENTS: Achievement[] = [
   },
 ];
 
+/** Two for every nation: its top-tier title on any difficulty, and on Normal or Hard. A new nation brings its own pair. */
+function nationTitles(): Achievement[] {
+  return NATION_IDS.flatMap((n): Achievement[] => {
+    const { name } = NATIONS[n];
+    const league = NATIONS[n].tiers[0].name;
+    return [
+      {
+        id: `title_${n}`, group: 'Nation titles', nation: n, level: 'Easy', name: `Champions of ${name}`,
+        how: `Win the ${league} in ${name} on any difficulty.`, profile: (p) => p.titles.includes(n),
+      },
+      {
+        id: `title_${n}_normal`, group: 'Nation titles', nation: n, level: 'Normal', name: `Champions of ${name} on Normal`,
+        how: `Win the ${league} in ${name} on Normal or Hard.`, profile: (p) => p.normalTitles.includes(n),
+      },
+    ];
+  });
+}
+
+export const ACHIEVEMENTS: Achievement[] = [...GENERAL, ...nationTitles()];
+
 const BY_ID = new Map(ACHIEVEMENTS.map((a) => [a.id, a]));
 
 export function achievement(id: string): Achievement | undefined {
@@ -241,11 +265,6 @@ export function achievement(id: string): Achievement | undefined {
 export function careerAchievements(state: GameState): CareerAchievements {
   if (!state.achievements) state.achievements = { earned: {} };
   return state.achievements;
-}
-
-/** Whether a career on this difficulty can earn the achievement. Easy careers earn only the first steps. */
-export function countsOn(a: Achievement, difficulty: GameState['difficulty'] | undefined): boolean {
-  return difficulty !== 'Easy' || a.group === EASY_GROUP;
 }
 
 /** The club's finished league seasons under this chairman, with how each one ended. */
@@ -319,7 +338,7 @@ export function checkAchievements(state: GameState): string[] {
   remember(facts);
   const fresh: string[] = [];
   for (const a of ACHIEVEMENTS) {
-    if (!a.career || kept.earned[a.id] || !countsOn(a, state.difficulty)) continue;
+    if (!a.career || kept.earned[a.id]) continue;
     if (a.career(facts)) {
       earn(state, kept, a.id);
       fresh.push(a.id);
@@ -332,7 +351,7 @@ export function checkAchievements(state: GameState): string[] {
 export function noteMatch(state: GameState, m: MatchResult, competition?: string): void {
   const kept = careerAchievements(state);
   const classAct = BY_ID.get('class_act')!;
-  if (kept.earned[classAct.id] || !countsOn(classAct, state.difficulty) || !competition) return;
+  if (kept.earned[classAct.id] || !competition) return;
   const finals = [state.cup?.name, state.continental?.name].filter(Boolean).map((n) => `${n} Final`);
   if (!finals.includes(competition)) return;
   const lineup = m.home === state.playerClubId ? m.homeLineup : m.awayLineup;

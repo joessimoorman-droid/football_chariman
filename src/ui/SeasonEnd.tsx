@@ -4,6 +4,7 @@ import { offseasonWeeksLeft } from '../game/offseason';
 import { playoffNotesFor } from '../game/playoffs';
 import { Card } from './common';
 import type { ScreenProps } from './GameShell';
+import { SeasonUnlocks } from './Unlocks';
 
 const OUTCOME_TEXT = {
   champions: 'Champions!',
@@ -32,6 +33,7 @@ export function SeasonEnd({ g, update, blocked }: ScreenProps & { blocked: boole
           Board target: {s.objective}. {pending ? 'The playoffs will decide.' : s.objectiveMet ? 'Target met.' : 'Target missed.'}
         </div>
       </Card>
+      <SeasonUnlocks g={g} />
       {playoffNotes.length > 0 && (
         <Card title={settled ? 'Playoffs' : 'Playoffs so far'}>
           <ul className="plain-list">

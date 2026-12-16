@@ -21,7 +21,8 @@ import { DeadlineBar } from './sim/Deadline';
 import { PagesHost } from './pages/ClubPages';
 import { deadlineDayActive, hourLabel } from '../game/deadline';
 import { offseasonOver, offWeek } from '../game/offseason';
-import { AchievementBanner } from './Achievements';
+import { ProfileBanner } from './Achievements';
+import { ProfileSheet, UnlockPopup } from './Unlocks';
 
 export type Tab = 'home' | 'squad' | 'transfers' | 'league' | 'club' | 'finances';
 
@@ -58,6 +59,7 @@ export function GameShell({
 }) {
   const [showCloud, setShowCloud] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
+  const [showProfile, setShowProfile] = useState(false);
   const [tab, setTab] = useState<Tab>('home');
   const [busy, setBusy] = useState(false);
   const deadline = deadlineDayActive(g);
@@ -159,7 +161,9 @@ export function GameShell({
       {playing && !busy && <DecisionPopup g={g} update={update} />}
       {playing && !busy && <AlertsPopup g={g} update={update} goTo={setTab} />}
       {playing && <PagesHost g={g} update={update} />}
-      <AchievementBanner difficulty={g.difficulty} />
+      {playing && !busy && <UnlockPopup />}
+      <ProfileBanner onOpen={() => setShowProfile(true)} />
+      {showProfile && <ProfileSheet onClose={() => setShowProfile(false)} />}
 
       <nav className="tabbar six" aria-label="Sections">
         <div className="side-brand" aria-hidden="true">

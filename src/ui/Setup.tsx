@@ -8,8 +8,11 @@ import type { Badge as BadgeT, Difficulty, NationId, SetupSliders } from '../gam
 import {
   BADGE_ICONS, BADGE_SHAPES, fitToBudget, KIT_COLOURS, PRESETS, randomSliders, SLIDER_LABELS, sliderMaxFor, sliderTotal, type NewGameOptions,
 } from '../game/worldgen';
-import { Badge, textOn } from './common';
+import { firstStart, hardOpen, nationOpen, picksLeft } from '../game/profile';
+import { Badge, Sheet, textOn } from './common';
 import { Flag } from './Flag';
+import { currentProfile, unlock, useProfile } from './profileStore';
+import { NationMark } from './Unlocks';
 
 const STEPS = ['Nation', 'Club', 'Chairman', 'Resources'];
 
@@ -26,7 +29,14 @@ const SLIDER_HINTS: Record<keyof SetupSliders, string> = {
 export function Setup({ slot, onCancel, onStart }: { slot: number; onCancel: () => void; onStart: (o: NewGameOptions) => void }) {
   const rng = useMemo(() => new Rng(Date.now() & 0xffffffff), []);
   const [step, setStep] = useState(0);
-  const [nation, setNation] = useState<NationId>('ENG');
+  const profile = useProfile();
+  const first = firstStart(profile);
+  const picks = picksLeft(profile);
+  // Start on a nation that is open: the one opened last.
+  const [nation, setNation] = useState<NationId>(() => ([...currentProfile().nations].reverse().find((n) => n in NATIONS) as NationId | undefined) ?? 'ENG');
+  const [asking, setAsking] = useState<NationId | null>(null);
+  const [confirmFirst, setConfirmFirst] = useState(false);
+  const hard = hardOpen(profile, nation);
   const [town, setTown] = useState('');
   const [name, setName] = useState('');
   const [primary, setPrimary] = useState(KIT_COLOURS[0]);
@@ -53,14 +63,21 @@ export function Setup({ slot, onCancel, onStart }: { slot: number; onCancel: () 
     setNation(n);
     randomClub(n);
     setChairman(fullNameOf(generateName(rng, n)));
+    // Hard is opened nation by nation.
+    if (difficulty === 'Hard' && !hardOpen(profile, n)) {
+      setDifficulty('Normal');
+      setSliders(fitToBudget(sliders, 'Normal'));
+    }
   };
 
-  const canNext = step === 0 ? true : step === 1 ? name.trim().length > 1 : step === 2 ? chairman.trim().length > 1 : left >= 0;
+  const canNext = step === 0 ? nationOpen(profile, nation) : step === 1 ? name.trim().length > 1 : step === 2 ? chairman.trim().length > 1 : left >= 0;
 
   const next = () => {
     if (step === 0 && !name) randomClub();
     if (step === 0 && !chairman) randomChairman();
     if (step < STEPS.length - 1) setStep(step + 1);
+    // The first career fixes which nation is open, so it asks once more.
+    else if (first && !confirmFirst) setConfirmFirst(true);
     else
       onStart({
         seed: (Date.now() ^ (Math.random() * 1e9)) >>> 0,
@@ -99,14 +116,53 @@ export function Setup({ slot, onCancel, onStart }: { slot: number; onCancel: () 
         <div className="stack">
           <h2>Choose your nation</h2>
           <p className="muted">You start in the fifth tier. Every nation has five tiers with its own promotion rules.</p>
-          <div className="grid-2">
-            {NATION_IDS.map((n) => (
-              <button key={n} className={`choice ${nation === n ? 'selected' : ''}`} onClick={() => pickNation(n)}>
-                <Flag nation={n} width={44} />
-                <span>{NATIONS[n].name}</span>
-              </button>
-            ))}
+          <div className="notice">
+            {first
+              ? 'This is your first career, so every nation is open. Once it starts, the others lock: you unlock one each time you take a club to the top tier.'
+              : picks > 0
+                ? `You have ${picks === 1 ? 'a nation' : `${picks} nations`} to unlock. Tap a locked nation to open it.`
+                : NATION_IDS.some((n) => !nationOpen(profile, n))
+                  ? 'Take a club to the top tier to unlock another nation.'
+                  : 'Every nation is open.'}
           </div>
+          <div className="grid-2">
+            {NATION_IDS.map((n) => {
+              const open = nationOpen(profile, n);
+              return (
+                <button
+                  key={n}
+                  className={`choice ${nation === n ? 'selected' : ''} ${open ? '' : 'locked'}`}
+                  onClick={() => (open ? pickNation(n) : picks > 0 ? setAsking(n) : undefined)}
+                  aria-disabled={!open && picks === 0}
+                  aria-label={open ? undefined : `${NATIONS[n].name}, locked`}
+                >
+                  <Flag nation={n} width={44} />
+                  <span>{NATIONS[n].name}</span>
+                  {!open && <NationMark state="locked" />}
+                </button>
+              );
+            })}
+          </div>
+          {asking && (
+            <Sheet title={`Unlock ${NATIONS[asking].name}?`} onClose={() => setAsking(null)} className="popup">
+              <p>This uses your pick. New careers can then start in the {NATIONS[asking].tiers[4].name}.</p>
+              <div className="popup-actions">
+                <button className="btn ghost" onClick={() => setAsking(null)}>
+                  Back
+                </button>
+                <button
+                  className="btn primary"
+                  onClick={() => {
+                    unlock(asking);
+                    pickNation(asking);
+                    setAsking(null);
+                  }}
+                >
+                  Unlock {NATIONS[asking].name}
+                </button>
+              </div>
+            </Sheet>
+          )}
         </div>
       )}
 
@@ -194,16 +250,22 @@ export function Setup({ slot, onCancel, onStart }: { slot: number; onCancel: () 
                 <button
                   key={d}
                   className={difficulty === d ? 'on' : ''}
+                  disabled={d === 'Hard' && !hard}
                   onClick={() => {
                     setDifficulty(d);
                     setSliders(fitToBudget(sliders, d));
                   }}
                 >
-                  {d}
+                  {d === 'Hard' && !hard ? '🔒 Hard' : d}
                   <small>{SETUP.budget[d]} pts</small>
                 </button>
               ))}
             </div>
+            {!hard && (
+              <span className="muted">
+                Hard opens for {NATIONS[nation].name} when you win the {NATIONS[nation].tiers[0].name} on Normal.
+              </span>
+            )}
           </div>
           <div className="row wrap">
             {Object.keys(PRESETS).map((p) => (
@@ -257,6 +319,22 @@ export function Setup({ slot, onCancel, onStart }: { slot: number; onCancel: () 
           {step === STEPS.length - 1 ? 'Start career' : 'Next'}
         </button>
       </div>
+      {confirmFirst && (
+        <Sheet title={`Start in ${NATIONS[nation].name}?`} onClose={() => setConfirmFirst(false)} className="popup">
+          <p>
+            Your first career opens {NATIONS[nation].name}. The other {NATION_IDS.length - 1} nations stay locked until you take a club to the top tier, which unlocks
+            one of your choice each time.
+          </p>
+          <div className="popup-actions">
+            <button className="btn ghost" onClick={() => setConfirmFirst(false)}>
+              Back
+            </button>
+            <button className="btn primary" onClick={next}>
+              Start in {NATIONS[nation].name}
+            </button>
+          </div>
+        </Sheet>
+      )}
     </div>
   );
 }
