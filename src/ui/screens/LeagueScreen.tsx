@@ -8,6 +8,7 @@ import { anyClub, continentalMatchesFor, cupMatchesFor } from '../../game/cups';
 import { ContinentalView, DomesticCupView } from './CupsView';
 import type { ScreenProps } from '../GameShell';
 import { CareerReport } from '../CareerReport';
+import { AchievementsButton } from '../Achievements';
 
 const ZONE_LABEL: Record<Exclude<Zone, null>, string> = {
   champion: 'Champions',
@@ -53,9 +54,12 @@ export function LeagueScreen({ g }: ScreenProps) {
         ) : comp === 'continental' ? (
           <ContinentalView g={g} />
         ) : (
-          <div className="desk-grid">
-            <CareerReport g={g} />
-          </div>
+          <>
+            <AchievementsButton difficulty={g.difficulty} className="btn" />
+            <div className="desk-grid">
+              <CareerReport g={g} />
+            </div>
+          </>
         )}
       </div>
     );

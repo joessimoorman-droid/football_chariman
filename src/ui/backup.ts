@@ -1,6 +1,7 @@
 import { playerGroup } from '../game/engine';
 import { BACKUP_FORMAT, exportSave } from '../game/save';
 import type { GameState } from '../game/types';
+import { currentProfile } from './profileStore';
 
 function deliver(fileName: string, text: string): void {
   const blob = new Blob([text], { type: 'application/json' });
@@ -28,7 +29,7 @@ export function downloadBackup(g: GameState): void {
     kit: club.kit,
   };
   const safe = club.name.replace(/[^\w-]+/g, '-').replace(/^-|-$/g, '') || 'club';
-  deliver(`football-chairman-${safe}-season-${g.season}-week-${g.week + 1}.json`, JSON.stringify({ format: BACKUP_FORMAT, version: 1, meta, game: g }));
+  deliver(`football-chairman-${safe}-season-${g.season}-week-${g.week + 1}.json`, JSON.stringify({ format: BACKUP_FORMAT, version: 1, meta, game: g, profile: currentProfile() }));
 }
 
 /** Downloads a stored save slot as a backup file. */

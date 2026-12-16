@@ -9,6 +9,7 @@ import { createWorld, type NewGameOptions } from './game/worldgen';
 import { GameShell } from './ui/GameShell';
 import { Setup } from './ui/Setup';
 import { Title } from './ui/Title';
+import { absorb, refreshProfile } from './ui/profileStore';
 
 const RETRY_MS = 60_000;
 const weekKey = (g: GameState) => `${g.season}:${g.week}:${g.phase}`;
@@ -105,6 +106,7 @@ export default function App() {
 
   useEffect(() => {
     requestPersistentStorage();
+    refreshProfile();
     // Save once more when the page is hidden or closed.
     const onHide = () => {
       if (document.visibilityState === 'hidden') persist().then((ok) => ok && maybeUpload(true));
@@ -139,11 +141,17 @@ export default function App() {
     };
     setCloudStatus({ state: backend.current ? (record && record.careerId === g.careerId ? 'synced' : 'idle') : 'off' });
     game.current = g;
+    // What this career earned before now (on another device, say) joins the profile without a banner.
+    absorb(g, false);
   };
 
   const update = useCallback(() => {
     const g = game.current;
-    if (g) g.changes = (g.changes ?? 0) + 1;
+    if (g) {
+      g.changes = (g.changes ?? 0) + 1;
+      // Achievements are checked after every change, and new ones get a banner.
+      absorb(g, true);
+    }
     setTick((t) => t + 1);
     persist();
   }, [persist]);
