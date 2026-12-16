@@ -257,6 +257,7 @@ export function createWorld(opts: NewGameOptions): GameState {
     scouting: { assignments: [], known: {}, shortlist: [] },
     incomingBids: [],
     transferLog: [],
+    leagueTransfers: [],
     overdraftWeeks: 0,
     stadium: stadiumFor(playerClub.stadiumCapacity, playerClub.town),
     sponsors: [],

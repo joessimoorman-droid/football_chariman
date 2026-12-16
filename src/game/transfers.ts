@@ -1,11 +1,12 @@
+import { aiYouthPlayer } from './academy';
+import { signFreeAgentFor } from './aiTransfers';
 import { DRESSING_ROOM } from './dressingRoom';
 import { clubWageFor, difficultyOf, RENEWAL, roundNice, SQUAD, TIER_QUALITY, wageFor } from './config';
 import { addMoney, formatMoney } from './finance';
 import { PRESEASON_WEEKS } from './league';
 import { stillInContinental } from './offseason';
 import { leagueWeeks, NATIONS } from './nations';
-import { nameTaken } from './nameRegistry';
-import { createPlayer, fullName, setExpectations } from './players';
+import { fullName, setExpectations } from './players';
 import { FORMATIONS, lineOf } from './positions';
 import type { Rng } from './rng';
 import { clubLabel, regionName, ROW } from './scouting';
@@ -54,6 +55,24 @@ export function windowText(state: GameState): string {
   if (state.week < w) return `Window closed. Winter window opens in week ${w + 1}`;
   if (state.week < w + WINTER_WINDOW_WEEKS) return `Winter window closes after week ${w + WINTER_WINDOW_WEEKS}`;
   return 'Window closed until the summer';
+}
+
+/**
+ * The season a transfer counts for. The summer window after the season
+ * belongs to the season that follows, so a summer signing can't be sold on
+ * in the first weeks of the new season either.
+ */
+export function transferSeason(state: GameState): number {
+  return state.phase === 'seasonEnd' ? state.season + 1 : state.season;
+}
+
+/** Players who already changed clubs this transfer season stay where they are until the next one. */
+export function movedThisSeason(state: GameState, p: Player): boolean {
+  return p.movedSeason === transferSeason(state);
+}
+
+export function movedText(state: GameState, p: Player): string {
+  return `${p.lastName} only joined ${p.clubId > 0 ? state.clubs[p.clubId]?.name ?? 'his club' : 'his club'} this season. He can't move again until next season.`;
 }
 
 export function underEmbargo(state: GameState): boolean {
@@ -144,6 +163,12 @@ export function preferredYears(p: Player): number {
 
 /** Players far above the club's level won't talk. */
 export function refusesToTalk(state: GameState, p: Player): string | null {
+  if (movedThisSeason(state, p)) return movedText(state, p);
+  return outOfReach(state, p);
+}
+
+/** Too good for the chairman's club at the moment. */
+export function outOfReach(state: GameState, p: Player): string | null {
   const club = state.clubs[state.playerClubId];
   const limit = levelQuality(state) + 12 + club.reputation / 8;
   if (p.rating > limit) return `${p.lastName} isn't interested in joining a club of your stature yet.`;
@@ -263,17 +288,18 @@ function news(state: GameState, title: string, body: string, tone: 'good' | 'bad
 }
 
 /** Make sure an AI club never drops below a playable squad after selling. */
-function refillClub(state: GameState, rng: Rng, clubId: number, position: Position): void {
+export function refillClub(state: GameState, rng: Rng, clubId: number, position: Position): void {
   const squad = Object.values(state.players).filter((p) => p.clubId === clubId && !p.academy);
   if (squad.length >= 18) return;
+  // A free agent if there is one at a fitting level, otherwise a youngster from the club's academy.
   const tier = state.groups.find((g) => g.clubIds.includes(clubId))?.tier ?? 5;
-  const p = createPlayer(rng, { id: state.nextId++, clubId, nation: state.nation, position, rating: TIER_QUALITY[tier] + NATIONS[state.nation].strength - 2 }, nameTaken(state, clubId));
-  state.players[p.id] = p;
+  const p = signFreeAgentFor(state, rng, clubId, position, TIER_QUALITY[tier] + NATIONS[state.nation].strength, transferSeason(state), state.phase === 'seasonEnd' ? 0 : state.week) ?? aiYouthPlayer(state, rng, clubId, position);
   setExpectations([...squad, p]);
 }
 
 export function signPlayer(state: GameState, rng: Rng, playerId: number, fee: number, sellOnPct: number, c: ContractOffer): string | null {
   const p = state.players[playerId];
+  if (movedThisSeason(state, p)) return movedText(state, p);
   const err = canBuy(state, fee + c.signingFee);
   if (err) return err;
   const club = state.clubs[state.playerClubId];
@@ -282,6 +308,7 @@ export function signPlayer(state: GameState, rng: Rng, playerId: number, fee: nu
   if (fee > 0) addMoney(club, 'Transfer fees', -fee);
   if (c.signingFee > 0) addMoney(club, 'Signing fees', -c.signingFee);
   p.clubId = club.id;
+  p.movedSeason = transferSeason(state);
   p.listed = false;
   p.freeSince = undefined;
   p.abroadClub = undefined;
@@ -342,6 +369,7 @@ export function sellPlayer(state: GameState, p: Player, buyerId: number, buyerNa
   const favourite = squad.indexOf(p) < 3 || p.traits.includes('Fan favourite');
   if (favourite) club.fanMood = Math.max(5, club.fanMood - 6);
   p.clubId = buyerId;
+  p.movedSeason = transferSeason(state);
   p.listed = false;
   p.loan = undefined;
   if (buyerId === 0) {
@@ -361,6 +389,7 @@ export function acceptBid(state: GameState, bidId: number): string | null {
   const bid = state.incomingBids.find((b) => b.id === bidId);
   if (!bid) return 'That bid has gone.';
   if (!windowOpen(state)) return 'The transfer window is closed.';
+  if (movedThisSeason(state, state.players[bid.playerId])) return movedText(state, state.players[bid.playerId]);
   sellPlayer(state, state.players[bid.playerId], bid.fromClub, bid.fromName, bid.fee);
   return null;
 }
@@ -416,6 +445,7 @@ export function setListed(state: GameState, playerId: number, listed: boolean): 
   const p = state.players[playerId];
   if (!p || p.clubId !== state.playerClubId || p.academy) return 'Only first-team players at your club can be listed.';
   if (p.loan && listed) return `${p.lastName} is out on loan. Recall him first.`;
+  if (listed && movedThisSeason(state, p)) return movedText(state, p);
   if (!!p.listed === listed) return null;
   p.listed = listed;
   if (listed) {
@@ -442,7 +472,8 @@ function makeBid(state: GameState, rng: Rng, p: Player, fee: number, exclude: nu
 export function generateBids(state: GameState, rng: Rng): void {
   state.incomingBids = state.incomingBids.filter((b) => b.expiresWeek > state.week && state.players[b.playerId]?.clubId === state.playerClubId && !state.players[b.playerId].loan);
   if (!windowOpen(state) || state.phase === 'seasonEnd') return;
-  const squad = Object.values(state.players).filter((p) => p.clubId === state.playerClubId && !p.academy && !p.loan);
+  // Players who joined this season can't be sold on yet.
+  const squad = Object.values(state.players).filter((p) => p.clubId === state.playerClubId && !p.academy && !p.loan && !movedThisSeason(state, p));
   const level = levelQuality(state);
   // Listed players: clubs know they're available and come in near the listed price.
   for (const p of rng.shuffle(squad.filter((x) => x.listed))) {
@@ -483,7 +514,8 @@ export function deadlineBids(state: GameState, rng: Rng, hour: number): string[]
   const lines: string[] = [];
   state.incomingBids = state.incomingBids.filter((b) => state.players[b.playerId]?.clubId === state.playerClubId && !state.players[b.playerId].loan);
   if (!windowOpen(state) || state.phase === 'seasonEnd') return lines;
-  const squad = Object.values(state.players).filter((p) => p.clubId === state.playerClubId && !p.academy && !p.loan);
+  // Players who joined this season can't be sold on yet.
+  const squad = Object.values(state.players).filter((p) => p.clubId === state.playerClubId && !p.academy && !p.loan && !movedThisSeason(state, p));
   const level = levelQuality(state);
   // 0 in the first hour, 1 in the last: desperation grows.
   const urgency = Math.min(1, Math.max(0, (hour - 1) / 11));

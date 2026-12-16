@@ -34,6 +34,13 @@ describe('player history', () => {
       const b = before.get(p.id);
       if (!b || b.club === 0 || b.loan) continue;
       const rows = (p.seasons ?? []).filter((r) => r.s === season);
+      // Players who moved between AI clubs during the season have a row per club.
+      if (s.leagueTransfers.some((t) => t.playerId === p.id && t.season === season)) {
+        expect(rows.length).toBeGreaterThan(0);
+        expect(rows.reduce((n, r) => n + r.a, 0)).toBe(b.apps);
+        expect(rows[rows.length - 1].c).toBe(b.club);
+        continue;
+      }
       expect(rows).toHaveLength(1);
       expect(rows[0].c).toBe(b.club);
       expect(rows[0].a).toBe(b.apps);

@@ -1,4 +1,4 @@
-import { FANS, FINANCE, SQUAD, TIER_QUALITY, TIER_SPREAD, wageFor } from './config';
+import { FANS, FINANCE, SQUAD, TIER_QUALITY, wageFor } from './config';
 import {
   addMoney, closeSeason, closeWeek, defaultTicketPrice, foldSummerIntoLastSeason, formatMoney, expectedAttendance, prizeMoney, seasonTicketHolders, seasonTicketPrice, tvPerWeek,
   formatWage,
@@ -10,8 +10,10 @@ import { applyMatchToPlayers, prepareSide, simulateMatch, type Side } from './ma
 import { leagueWeeks, NATIONS, promotedCount } from './nations';
 import { migrateNames } from './nameMigration';
 import { closeSeasonHistory, noteStints } from './playerHistory';
-import { nameTaken, worldNames } from './nameRegistry';
-import { createPlayer, fullName, monthlyDevelopment, setExpectations, SQUAD_TEMPLATE } from './players';
+import { aiIntakeSize, aiYouthPlayer } from './academy';
+import { aiSummerTransfers, aiTransferWeek, signFreeAgentFor, transferNewsLine } from './aiTransfers';
+import { worldNames } from './nameRegistry';
+import { fullName, monthlyDevelopment, setExpectations, SQUAD_TEMPLATE } from './players';
 import { lineOf, migratePositions } from './positions';
 import { Rng } from './rng';
 import type {
@@ -20,7 +22,7 @@ import type {
 import { createManager, initTransferSystems } from './worldgen';
 import { scoutingWeek, regionCost, topUpPools } from './scouting';
 import { coachFactor, physioFactor, refreshStaffMarket } from './staff';
-import { askingPrice, EMBARGO_AFTER_WEEKS, SUMMER_WINDOW_WEEKS, windowStatus, refreshTransferList, generateBids, levelQuality, managerWishlist, playerValue, windowOpen } from './transfers';
+import { movedThisSeason, transferSeason, askingPrice, EMBARGO_AFTER_WEEKS, SUMMER_WINDOW_WEEKS, windowStatus, refreshTransferList, generateBids, levelQuality, managerWishlist, playerValue, windowOpen } from './transfers';
 import { lastWindowWeek } from './deadline';
 import { bondsOf, dressingRoomOf, dressingRoomWeek } from './dressingRoom';
 import { academyLeaverWarning, academySeasonStart, intakeWeek, youthIntake } from './academy';
@@ -289,6 +291,10 @@ export function playWeek(state: GameState): WeekReport {
   dressingRoomWeek(state, rng);
   for (const line of scoutingWeek(state, rng, (p) => askingPrice(state, p), levelQuality(state) + 4)) addNews(state, 'Scout report', line, 'neutral');
   if (!shutting) generateBids(state, rng);
+  // The AI market draws from its own stream so it doesn't reshuffle everything else that happens this week.
+  const aiMoves = aiTransferWeek(state, new Rng((rng.state ^ 0x9e3779b9) >>> 0));
+  const aiLine = transferNewsLine(aiMoves, pGroup.clubIds);
+  if (aiLine) addNews(state, `Transfers in the ${pGroup.name}`, aiLine, 'neutral');
   const newBids = state.incomingBids.filter((b) => !bidsBefore.has(b.id));
   if (newBids.length) {
     const lines = newBids.map((b) => `${b.fromName} offer ${formatMoney(state, b.fee)} for ${fullName(state.players[b.playerId])}.`);
@@ -919,25 +925,23 @@ export function beginNextSeason(state: GameState): void {
       const c = state.clubs[id];
       const squad = idx.get(id) ?? [];
       if (c.isPlayer) {
-        // Keep at least the minimum squad size.
-        while (squad.length < SQUAD.minSize) {
-          const p = createPlayer(rng, { id: newId(), clubId: id, nation: state.nation, position: positionToFill(squad, rng), rating: tierQuality - 6 }, nameTaken(state, id));
-          state.players[p.id] = p;
-          squad.push(p);
-        }
+        // Keep at least the minimum squad size, with youngsters from the academy.
+        while (squad.length < SQUAD.minSize) squad.push(aiYouthPlayer(state, rng, id, positionToFill(squad, rng)));
         setExpectations(squad);
         continue;
       }
-      // AI clubs: replace their weakest players with signings at their new level.
+      // AI clubs: let their weakest players go, bring through their own youngsters,
+      // then fill the squad with free agents. Transfers follow after the summer.
       // Players on loan from you are not theirs to release.
       for (let i = squad.length - 1; i >= 0; i--) if (squad[i].loan) squad.splice(i, 1);
       squad.sort((a, b) => a.rating - b.rating);
-      const replace = Math.max(0, Math.min(5, squad.length - 16));
+      // Only as many as the club can expect to replace: it keeps at least 19.
+      const replace = Math.max(0, Math.min(5, squad.length - (SQUAD.size - 3)));
       for (let i = 0; i < replace; i++) {
         const out = squad[i];
-        if (out.rating < tierQuality - 2 || rng.chance(0.3)) {
-          // Released players join the free agents; the weakest drop out of the game.
-          if (out.rating >= tierQuality - 10 && rng.chance(0.4)) {
+        if (out.rating < tierQuality - 2 || rng.chance(0.15)) {
+          // Released players join the free agents; the very weakest drop out of the game.
+          if (out.rating >= tierQuality - 15) {
             out.clubId = 0;
             out.listed = false;
             out.contractYears = 0;
@@ -946,14 +950,12 @@ export function beginNextSeason(state: GameState): void {
         }
       }
       const kept = squad.filter((p) => state.players[p.id] && p.clubId === id);
+      for (let i = aiIntakeSize(c.academy); i > 0; i--) kept.push(aiYouthPlayer(state, rng, id, positionToFill(kept, rng)));
+      // Free agents fill the gaps; the summer counts as next season. The summer transfers after this top up the rest.
       while (kept.length < SQUAD.size) {
-        const young = rng.chance(0.3);
-        const p = createPlayer(rng, {
-          id: newId(), clubId: id, nation: state.nation, position: positionToFill(kept, rng),
-          rating: tierQuality + rng.normal() * TIER_SPREAD * 0.5 - (young ? 6 : 0), age: young ? rng.int(17, 20) : undefined,
-        }, nameTaken(state, id));
-        state.players[p.id] = p;
-        kept.push(p);
+        const signed = signFreeAgentFor(state, rng, id, positionToFill(kept, rng), tierQuality, state.season + 1);
+        if (!signed) break;
+        kept.push(signed);
       }
       setExpectations(kept);
       // Old managers retire.
@@ -973,6 +975,9 @@ export function beginNextSeason(state: GameState): void {
   if (club.finances.ticketPrice === defaultTicketPrice(oldTier)) club.finances.ticketPrice = defaultTicketPrice(newTier);
 
   state.season++;
+  const summerMoves = aiSummerTransfers(state, rng);
+  const summerLine = transferNewsLine(summerMoves, playerGroup(state).clubIds);
+  if (summerLine) addNews(state, `Summer transfers in the ${playerGroup(state).name}`, summerLine, 'neutral');
   topUpPools(state, rng);
   refreshTransferList(state, rng, true);
   topUpFreeManagers(state, rng);
@@ -1013,9 +1018,10 @@ export function expiringContractWarning(state: GameState, when: string): string 
 /** The player the board would sell if the overdraft runs its course: the most valuable one the club owns. */
 export function forcedSaleCandidate(state: GameState): Player | undefined {
   const club = playerClub(state);
-  return Object.values(state.players)
-    .filter((p) => p.clubId === club.id && !p.academy)
-    .sort((a, b) => playerValue(b) - playerValue(a))[0];
+  const squad = Object.values(state.players).filter((p) => p.clubId === club.id && !p.academy);
+  // The board sells someone who has been at the club a while, if it can.
+  const settled = squad.filter((p) => !movedThisSeason(state, p));
+  return (settled.length ? settled : squad).sort((a, b) => playerValue(b) - playerValue(a))[0];
 }
 
 /** Weeks left before the board forces a sale, counting this one. */
@@ -1052,6 +1058,7 @@ function overdraftSteps(state: GameState, rng: Rng): void {
   const buyerId = rng.pick(buyers);
   const fee = Math.round(playerValue(star) * 0.8);
   star.clubId = buyerId;
+  star.movedSeason = transferSeason(state);
   star.loan = undefined;
   star.listed = false;
   star.transferRequest = undefined;
@@ -1211,6 +1218,8 @@ export function migrate(state: GameState): GameState {
     migrateSponsors(state, rng);
     state.rngState = rng.state;
   }
+  // Saves from before AI clubs traded start with an empty feed.
+  state.leagueTransfers ??= [];
   // Saves from before club events start with none.
   eventsOf(state);
   // Saves from before the Onomaverse names: give duplicate players new names, once.
