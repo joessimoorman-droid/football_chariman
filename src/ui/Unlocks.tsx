@@ -10,6 +10,7 @@ import { AchievementsPanel } from './Achievements';
 import { Card, Sheet } from './common';
 import { Flag } from './Flag';
 import { dismissPickPrompt, reset, unlock, usePickPrompt, useProfile } from './profileStore';
+import { Stars } from './Stars';
 
 const STATE_TEXT: Record<NationState, string> = {
   locked: 'Locked',
@@ -37,7 +38,7 @@ export function NationPicker({ onDone }: { onDone?: () => void }) {
         <div className="unlock-ask">
           <Flag nation={asking} width={56} />
           <div>
-            <strong>Unlock {NATIONS[asking].name}?</strong>
+            <strong>Unlock {NATIONS[asking].name}?</strong> <Stars nation={asking} />
             <div className="muted small">This uses your pick. New careers can then start in the {NATIONS[asking].tiers[4].name}.</div>
           </div>
         </div>
@@ -64,7 +65,10 @@ export function NationPicker({ onDone }: { onDone?: () => void }) {
       {locked.map((n) => (
         <button key={n} className="choice" onClick={() => setAsking(n)}>
           <Flag nation={n} width={44} />
-          <span>{NATIONS[n].name}</span>
+          <span className="choice-text">
+            {NATIONS[n].name}
+            <Stars nation={n} />
+          </span>
         </button>
       ))}
     </div>
@@ -110,6 +114,7 @@ function NationsCard() {
       ) : (
         <p className="ach-how">Reach the top tier in a nation to unlock another one. Win its title on Normal to open Hard mode there.</p>
       )}
+      <p className="ach-how">Stars show how hard a nation is. More stars mean stronger leagues and a weaker first squad.</p>
       {picks > 0 && (
         <div className="notice unlock-notice">
           <span>
@@ -126,7 +131,10 @@ function NationsCard() {
           return (
             <li key={n} className={state}>
               <Flag nation={n} width={28} />
-              <span className="nation-name">{NATIONS[n].name}</span>
+              <span className="nation-name">
+                {NATIONS[n].name}
+                <Stars nation={n} />
+              </span>
               <span className="nation-state">{first ? 'Open for your first career' : STATE_TEXT[state]}</span>
               <NationMark state={state} />
             </li>

@@ -1,8 +1,8 @@
 import { dressingRoomOf } from './dressingRoom';
 import { stadiumCapacity, stadiumFor } from './stadium';
-import { DIFFICULTY, FACILITY_SLIDERS, managerWageFor, SETUP, TIER_QUALITY, TIER_SPREAD } from './config';
+import { DIFFICULTY, FACILITY_SLIDERS, managerWageFor, NATION_DIFFICULTY, SETUP, TIER_QUALITY, TIER_SPREAD } from './config';
 import { TYPICAL_FANBASE } from './finance';
-import { NATIONS, groupLabel } from './nations';
+import { NATIONS, groupLabel, nationStars } from './nations';
 import { shortName, uniqueClubName } from './names';
 import { NAMES_VERSION } from './nameMigration';
 import { worldNames } from './nameRegistry';
@@ -146,6 +146,7 @@ export function createWorld(opts: NewGameOptions): GameState {
   let nextId = 1;
   const newId = () => nextId++;
   const nation = NATIONS[opts.nation];
+  const stars = nationStars(opts.nation);
   const clubs: Record<number, Club> = {};
   const players: Record<number, Player> = {};
   const managers: Record<number, Manager> = {};
@@ -166,7 +167,7 @@ export function createWorld(opts: NewGameOptions): GameState {
         const isPlayer = rule.tier === 5 && gi === 0 && c === 0;
         const id = newId();
         const named = isPlayer ? { name: opts.clubName, town: opts.town } : uniqueClubName(rng, opts.nation, usedNames);
-        const quality = TIER_QUALITY[rule.tier] + nation.strength + rng.normal() * TIER_SPREAD * 0.6;
+        const quality = TIER_QUALITY[rule.tier] + nation.strength + rng.normal() * TIER_SPREAD * 0.6 * NATION_DIFFICULTY.spread[stars];
         const fanbase = Math.round(TYPICAL_FANBASE[rule.tier] * rng.range(0.55, 1.7));
         const reputation = Math.round(Math.max(5, Math.min(95, [0, 80, 62, 47, 35, 24][rule.tier] + (quality - TIER_QUALITY[rule.tier]) * 1.5 + rng.normal() * 3)));
         const managerId = newId();
@@ -195,7 +196,9 @@ export function createWorld(opts: NewGameOptions): GameState {
         let squadQuality = quality;
         if (isPlayer) {
           const s = opts.sliders;
-          squadQuality = TIER_QUALITY[5] + nation.strength + (s.squad - 5) * 1.3;
+          // A hard nation starts you behind the fifth tier's average, a gentle one a little ahead.
+          const level = TIER_QUALITY[5] + nation.strength + NATION_DIFFICULTY.startGap[stars];
+          squadQuality = level + (s.squad - 5) * 1.3;
           club.finances.balance = 40_000 + s.cash * 45_000;
           club.stadiumCapacity = 1000 + s.stadium * 450;
           club.fanbase = 500 + s.fanbase * 280;
@@ -205,7 +208,7 @@ export function createWorld(opts: NewGameOptions): GameState {
           club.trainingGround = diff.facilityStart + Math.min(s.training, diff.facilityMax - diff.facilityStart);
           club.academy = diff.facilityStart + Math.min(s.academy, diff.facilityMax - diff.facilityStart);
           club.reputation = 18 + Math.round((s.fanbase + s.stadium) / 2);
-          managers[managerId] = createManager(rng, managerId, opts.nation, TIER_QUALITY[5] + nation.strength + rng.normal() * 3, people);
+          managers[managerId] = createManager(rng, managerId, opts.nation, level + rng.normal() * 3, people);
         }
 
         const squad = createSquad(rng, newId, id, opts.nation, squadQuality, people);

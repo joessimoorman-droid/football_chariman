@@ -841,3 +841,7 @@ table.history-table tfoot td { font-weight: 900; border-top: 2px solid var(--lin
 .card .stack-tight > .unlock-notice { margin-top: 0; }
 .unlock-ask { display: flex; align-items: center; gap: 14px; }
 .segmented button:disabled { opacity: 0.5; cursor: not-allowed; }
+.stars { color: #f59e0b; font-size: 0.78rem; letter-spacing: 1px; line-height: 1; white-space: nowrap; font-weight: 400; }
+.stars .off { color: var(--line); }
+.choice-text { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; text-align: left; min-width: 0; }
+.nation-name { display: flex; flex-direction: column; gap: 3px; }
