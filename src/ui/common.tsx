@@ -1,5 +1,6 @@
-import { useEffect, type CSSProperties, type ReactNode } from 'react';
-import type { Badge as BadgeT, Kit } from '../game/types';
+import { useEffect, useId, type CSSProperties, type ReactNode } from 'react';
+import { CREST_SHAPE_BY_ID, crestLayers, EMBLEM_BY_ID } from '../game/emblems';
+import type { Badge as BadgeT, BadgeLayer, BadgePattern, Kit } from '../game/types';
 
 /** Black or white, whichever reads better on the colour. */
 export function textOn(hex: string): string {
@@ -12,29 +13,91 @@ export function textOn(hex: string): string {
   return L > 0.4 ? '#111111' : '#ffffff';
 }
 
-export function Badge({ badge, kit, size = 44 }: { badge: BadgeT; kit: Kit; size?: number }) {
-  const s = 100;
-  let shape: ReactNode;
-  const common = { fill: kit.primary, stroke: kit.secondary, strokeWidth: 8 };
-  switch (badge.shape) {
-    case 'circle':
-      shape = <circle cx={50} cy={50} r={44} {...common} />;
-      break;
-    case 'diamond':
-      shape = <polygon points="50,4 96,50 50,96 4,50" {...common} strokeLinejoin="round" />;
-      break;
-    case 'square':
-      shape = <rect x={8} y={8} width={84} height={84} rx={14} {...common} />;
-      break;
+/** The second-colour shapes a crest pattern paints over the main colour (clipped to the badge). */
+function patternMarks(pattern: BadgePattern | undefined, fill: string): ReactNode {
+  switch (pattern) {
+    case 'stripes':
+      return [18, 42, 66].map((x) => <rect key={x} x={x} y={0} width={14} height={100} fill={fill} />);
+    case 'hoops':
+      return [16, 44, 72].map((y) => <rect key={y} x={0} y={y} width={100} height={14} fill={fill} />);
+    case 'halves':
+      return <rect x={50} y={0} width={50} height={100} fill={fill} />;
+    case 'sash':
+      return <polygon points="0,18 18,0 100,82 82,100" fill={fill} />;
+    case 'quarters':
+      return (
+        <>
+          <rect x={50} y={0} width={50} height={50} fill={fill} />
+          <rect x={0} y={50} width={50} height={50} fill={fill} />
+        </>
+      );
+    case 'cross':
+      return (
+        <>
+          <rect x={41} y={0} width={18} height={100} fill={fill} />
+          <rect x={0} y={34} width={100} height={18} fill={fill} />
+        </>
+      );
+    case 'band':
+      return <rect x={0} y={36} width={100} height={22} fill={fill} />;
+    case 'chevron':
+      return <polygon points="0,10 50,62 100,10 100,34 50,86 0,34" fill={fill} />;
     default:
-      shape = <path d="M10 10 H90 V48 C90 74 70 88 50 96 C30 88 10 74 10 48 Z" {...common} strokeLinejoin="round" />;
+      return null;
   }
-  return (
-    <svg width={size} height={size} viewBox={`0 0 ${s} ${s}`} aria-hidden="true" style={{ flexShrink: 0 }}>
-      {shape}
-      <text x={50} y={badge.shape === 'shield' ? 58 : 62} textAnchor="middle" dominantBaseline="middle" fontSize={44} fill={kit.secondary} fontWeight={700}>
-        {badge.icon}
+}
+
+/** One crest design, centred on (x, y); size 1 spans a little over half the crest. */
+export function EmblemMark({ layer }: { layer: BadgeLayer }) {
+  const e = EMBLEM_BY_ID[layer.emblem];
+  const rot = layer.rotate ? ` rotate(${layer.rotate})` : '';
+  if (!e || e.id === 'text') {
+    const text = (layer.text ?? '').slice(0, 4);
+    return (
+      <text
+        x={0}
+        y={0}
+        transform={`translate(${layer.x} ${layer.y})${rot}`}
+        textAnchor="middle"
+        dominantBaseline="central"
+        fontSize={(46 * layer.size) / Math.max(1, text.length * 0.6)}
+        fontWeight={800}
+        fill={layer.colour}
+        style={{ fontFamily: 'Georgia, \'Times New Roman\', serif' }}
+      >
+        {text}
       </text>
+    );
+  }
+  const scale = 0.55 * layer.size;
+  return <path d={e.d} fill={layer.colour} fillRule="evenodd" transform={`translate(${layer.x} ${layer.y})${rot} scale(${scale}) translate(-50 -50)`} />;
+}
+
+export function Badge({ badge, kit, size = 44 }: { badge: BadgeT; kit: Kit; size?: number }) {
+  const clip = `badge${useId().replace(/[^a-zA-Z0-9_-]/g, '')}`;
+  const shape = CREST_SHAPE_BY_ID[badge.shape] ?? CREST_SHAPE_BY_ID.shield;
+  const fill = badge.fill ?? kit.primary;
+  const patternColour = badge.patternColour ?? kit.secondary;
+  const rim = badge.rim ?? kit.secondary;
+  const patterned = !!badge.pattern && badge.pattern !== 'plain';
+  // An old single-icon crest with a pattern gets a roundel behind the icon, so the icon reads on stripes.
+  const roundel = patterned && !badge.layers?.length && !!badge.icon;
+  return (
+    <svg width={size} height={size} viewBox="0 0 100 100" aria-hidden="true" style={{ flexShrink: 0 }}>
+      <defs>
+        <clipPath id={clip}>
+          <path d={shape.d} />
+        </clipPath>
+      </defs>
+      <path d={shape.d} fill={fill} />
+      <g clipPath={`url(#${clip})`}>
+        {patternMarks(badge.pattern, patternColour)}
+        {roundel && <circle cx={50} cy={shape.cy} r={23} fill={fill} stroke={rim} strokeWidth={4} />}
+        {crestLayers(badge, rim).map((l, i) => (
+          <EmblemMark key={i} layer={l} />
+        ))}
+      </g>
+      <path d={shape.d} fill="none" stroke={rim} strokeWidth={7} strokeLinejoin="round" />
     </svg>
   );
 }

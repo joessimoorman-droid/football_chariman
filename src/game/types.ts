@@ -142,14 +142,48 @@ export interface Manager {
 
 export type FormationId = '4-4-2' | '4-3-3' | '4-2-3-1' | '3-5-2' | '5-3-2';
 
+export type KitPattern =
+  | 'plain' | 'sleeves' | 'stripes' | 'pinstripes' | 'hoops' | 'halves' | 'quarters' | 'sash' | 'band' | 'chevron' | 'tricolour';
+
 export interface Kit {
   primary: string;
   secondary: string;
+  /** Third colour, used by the three-colour designs (tricolour, and the edges of a sash or band). */
+  tertiary?: string;
+  /** Saves from before kits had designs have none, which reads as plain. */
+  pattern?: KitPattern;
+}
+
+export type BadgePattern = 'plain' | 'stripes' | 'hoops' | 'halves' | 'sash' | 'quarters' | 'cross' | 'band' | 'chevron';
+
+export type BadgeShape =
+  | 'shield' | 'circle' | 'diamond' | 'square' | 'heater' | 'oval' | 'french' | 'ogee' | 'hexagon' | 'pennant' | 'roundel';
+
+/** One design drawn on a crest, in a 100 by 100 box: a shape or figure from emblems.ts, or up to four letters. */
+export interface BadgeLayer {
+  emblem: string;
+  /** Letters, for the 'text' emblem. */
+  text?: string;
+  colour: string;
+  /** Centre, 0-100. */
+  x: number;
+  y: number;
+  /** 1 fills about half the crest. */
+  size: number;
+  rotate?: number;
 }
 
 export interface Badge {
-  shape: 'shield' | 'circle' | 'diamond' | 'square';
-  icon: string; // a single emoji-free glyph from a fixed list
+  shape: BadgeShape;
+  icon: string; // a single emoji-free glyph from a fixed list; drawn when there are no layers
+  /** Second-colour pattern across the crest; older saves have none, which reads as plain. */
+  pattern?: BadgePattern;
+  /** Crest colours; missing ones follow the home kit (main, pattern and rim in the second colour). */
+  fill?: string;
+  patternColour?: string;
+  rim?: string;
+  /** Designs drawn in order, the first at the back. When set they replace the icon. */
+  layers?: BadgeLayer[];
 }
 
 export interface ClubFinances {
@@ -185,6 +219,8 @@ export interface Club {
   shortName: string;
   town: string;
   kit: Kit;
+  /** Away kit; saves from before away kits have none, and awayKitOf() makes one. */
+  awayKit?: Kit;
   badge: Badge;
   reputation: number; // 1-100
   fanbase: number; // number of fans
