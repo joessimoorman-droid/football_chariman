@@ -3,7 +3,11 @@ import { ACHIEVEMENTS, ACHIEVEMENT_GROUPS, careerAchievements, checkAchievements
 import { promoteToFirstTeam } from '../academy';
 import { beginNextSeason, playerClub, playerGroup, playWeek, refuseResignation, startSeason } from '../engine';
 import { computeTable } from '../league';
-import { absorbCareer, earnedCount, emptyProfile, mergeProfiles, profileFacts, readProfile } from '../profile';
+import { NATION_IDS } from '../nations';
+import {
+  absorbCareer, earnedCount, emptyProfile, firstStart, hardOpen, lockedNations, mergeProfiles, nationOpen, nationState, picksLeft, profileFacts, readProfile,
+  resetProfile, unlockNation, type ChairmanProfile,
+} from '../profile';
 import type { Difficulty, GameState, MatchResult } from '../types';
 import { createWorld, PRESETS } from '../worldgen';
 
@@ -41,7 +45,7 @@ function finished(s: GameState, seasons: { tier: number; position: number }[], t
 describe('the achievement list', () => {
   it('has unique ids, a known group and one way to earn each', () => {
     expect(new Set(ACHIEVEMENTS.map((a) => a.id)).size).toBe(ACHIEVEMENTS.length);
-    expect(ACHIEVEMENTS.length).toBe(30);
+    expect(ACHIEVEMENTS.length).toBe(30 + 2 * NATION_IDS.length);
     for (const a of ACHIEVEMENTS) {
       expect(ACHIEVEMENT_GROUPS).toContain(a.group);
       expect([a.career, a.profile, a.moment].filter(Boolean).length, a.id).toBe(1);
@@ -49,8 +53,16 @@ describe('the achievement list', () => {
     }
   });
 
-  it('keeps the achievements that span careers in the Nations group', () => {
-    for (const a of ACHIEVEMENTS) expect(!!a.profile, a.id).toBe(a.group === 'Nations');
+  it('keeps the achievements that span careers in the two nation groups', () => {
+    for (const a of ACHIEVEMENTS) expect(!!a.profile, a.id).toBe(a.group === 'Nations' || a.group === 'Nation titles');
+  });
+
+  it('has a title achievement for Easy and for Normal in every nation', () => {
+    for (const n of NATION_IDS) {
+      const pair = ACHIEVEMENTS.filter((a) => a.nation === n);
+      expect(pair.map((a) => a.level), n).toEqual(['Easy', 'Normal']);
+      expect(pair.every((a) => a.group === 'Nation titles'), n).toBe(true);
+    }
   });
 });
 
@@ -225,12 +237,12 @@ describe('career checks', () => {
     expect(checkAchievements(t)).toContain('the_great_escape');
   });
 
-  it('lets an Easy career earn only the first steps', () => {
+  it('lets an Easy career earn every achievement', () => {
     const s = newGame('Easy');
     s.record!.biggestWin = { us: 9, them: 0, opponent: 'Them', competition: 'League', season: s.season };
     s.trophies.push('Regional League North champions, 2026/27');
     finished(s, [{ tier: 5, position: 1 }, { tier: 4, position: 1 }], 3);
-    expect(checkAchievements(s).sort()).toEqual(['silverware', 'up_we_go']);
+    expect(checkAchievements(s).sort()).toEqual(['back_to_back', 'seventh_heaven', 'silverware', 'up_we_go']);
   });
 });
 
@@ -259,6 +271,26 @@ describe('a played season', () => {
   });
 });
 
+/** A career that has just won the top-tier title. */
+function titleCareer(difficulty: Difficulty, nation = 'ENG') {
+  const s = newGame(difficulty);
+  s.nation = nation as GameState['nation'];
+  finished(s, [{ tier: 2, position: 1 }, { tier: 1, position: 1 }], 1);
+  checkAchievements(s);
+  return s;
+}
+
+/** A career that has just been promoted to the top tier. */
+function topFlightCareer(difficulty: Difficulty, nation = 'ENG') {
+  const s = newGame(difficulty);
+  s.nation = nation as GameState['nation'];
+  finished(s, [{ tier: 2, position: 2 }], 1);
+  checkAchievements(s);
+  return s;
+}
+
+const take = (p: ChairmanProfile, s: GameState, now = 1) => absorbCareer(p, s, now).profile;
+
 describe('the chairman profile', () => {
   it('takes in what a career earned, once', () => {
     const s = newGame();
@@ -273,47 +305,135 @@ describe('the chairman profile', () => {
     expect(again.profile).toBe(first.profile);
   });
 
-  it('keeps titles by nation and gives the achievements that span careers', () => {
+  it('keeps titles by nation and difficulty and gives the achievements that span careers', () => {
     const nations = ['ENG', 'NED'];
-    const eng = newGame('Normal');
-    finished(eng, [{ tier: 1, position: 1 }], 1);
-    checkAchievements(eng);
-    let { profile, fresh } = absorbCareer(emptyProfile(), eng, 1, nations);
-    expect(profile.titles.ENG.normal?.club).toBe('Test FC');
+    let { profile, fresh } = absorbCareer(emptyProfile(), titleCareer('Easy'), 1, nations);
+    expect(profile.titles.ENG.easy?.club).toBe('Test FC');
+    expect(fresh).toContain('title_ENG');
+    expect(fresh).not.toContain('title_ENG_normal');
     expect(fresh).not.toContain('second_home');
 
-    const ned = newGame('Hard');
-    ned.nation = 'NED';
-    finished(ned, [{ tier: 1, position: 1 }], 1);
-    checkAchievements(ned);
-    ({ profile, fresh } = absorbCareer(profile, ned, 2, nations));
-    expect(fresh).toEqual(expect.arrayContaining(['second_home', 'around_the_world', 'the_hard_way']));
-    expect(fresh).not.toContain('nothing_left_to_prove');
-    expect(profileFacts(profile, nations)).toEqual({ nations, titles: ['ENG', 'NED'], hardTitles: ['NED'] });
-  });
+    ({ profile, fresh } = absorbCareer(profile, titleCareer('Normal'), 2, nations));
+    expect(fresh).toEqual(['title_ENG_normal']);
 
-  it('does not keep a title won on Easy', () => {
-    const s = newGame('Easy');
-    finished(s, [{ tier: 1, position: 1 }], 1);
-    checkAchievements(s);
-    const { profile } = absorbCareer(emptyProfile(), s, 1);
-    expect(profile.titles).toEqual({});
-    expect(profile.achievements.champions).toBeUndefined();
+    ({ profile, fresh } = absorbCareer(profile, titleCareer('Hard', 'NED'), 3, nations));
+    expect(fresh).toEqual(expect.arrayContaining(['second_home', 'around_the_world', 'the_hard_way', 'title_NED', 'title_NED_normal']));
+    expect(fresh).not.toContain('nothing_left_to_prove');
+    expect(profileFacts(profile, nations)).toEqual({ nations, titles: ['ENG', 'NED'], normalTitles: ['ENG', 'NED'], hardTitles: ['NED'] });
   });
 
   it('merges two profiles by keeping everything, earliest first', () => {
     const mark = (at: number) => ({ at, club: 'A', nation: 'ENG', season: 2026 });
-    const a = { ...emptyProfile(), achievements: { up_we_go: mark(5), silverware: mark(9) }, titles: { ENG: { normal: mark(9) } } };
-    const b = { ...emptyProfile(), achievements: { up_we_go: mark(3), champions: mark(4) }, titles: { ENG: { hard: mark(7) }, NED: { normal: mark(8) } } };
+    const a: ChairmanProfile = { ...emptyProfile(), achievements: { up_we_go: mark(5), silverware: mark(9) }, titles: { ENG: { normal: mark(9) } }, nations: ['ENG', 'NED'], reached: { ENG: mark(6) } };
+    const b: ChairmanProfile = { ...emptyProfile(), achievements: { up_we_go: mark(3), champions: mark(4) }, titles: { ENG: { hard: mark(7), easy: mark(2) }, NED: { normal: mark(8) } }, nations: ['ENG', 'BEL'], reached: { ENG: mark(4), NED: mark(8) }, resetAt: 1 };
     const m = mergeProfiles(a, b);
     expect(Object.keys(m.achievements).sort()).toEqual(['champions', 'silverware', 'up_we_go']);
     expect(m.achievements.up_we_go.at).toBe(3);
-    expect(m.titles).toEqual({ ENG: { normal: mark(9), hard: mark(7) }, NED: { normal: mark(8) } });
+    expect(m.titles).toEqual({ ENG: { easy: mark(2), normal: mark(9), hard: mark(7) }, NED: { normal: mark(8) } });
+    expect(m.nations).toEqual(['ENG', 'NED', 'BEL']);
+    expect(m.reached).toEqual({ ENG: mark(4), NED: mark(8) });
+    expect(m.resetAt).toBe(1);
   });
 
   it('reads anything that is not a profile as an empty one', () => {
     expect(readProfile(undefined)).toEqual(emptyProfile());
     expect(readProfile('nonsense')).toEqual(emptyProfile());
-    expect(readProfile({ achievements: { up_we_go: { at: 1, club: 'A', nation: 'ENG', season: 2026 } } }).titles).toEqual({});
+    const old = readProfile({ achievements: { up_we_go: { at: 1, club: 'A', nation: 'ENG', season: 2026 } } });
+    expect(old.titles).toEqual({});
+    expect(old.nations).toEqual([]);
+    expect(old.reached).toEqual({});
+  });
+});
+
+describe('league unlocking', () => {
+  it('lets the first career start anywhere and opens only its nation', () => {
+    const empty = emptyProfile();
+    expect(firstStart(empty)).toBe(true);
+    expect(NATION_IDS.every((n) => nationOpen(empty, n))).toBe(true);
+    expect(lockedNations(empty)).toEqual([]);
+    expect(picksLeft(empty)).toBe(0);
+
+    const p = take(empty, newGame());
+    expect(p.nations).toEqual(['ENG']);
+    expect(nationOpen(p, 'ENG')).toBe(true);
+    expect(nationOpen(p, 'NED')).toBe(false);
+    expect(lockedNations(p).length).toBe(NATION_IDS.length - 1);
+    expect(nationState(p, 'ENG')).toBe('open');
+    expect(nationState(p, 'NED')).toBe('locked');
+    // A second career elsewhere does not open its nation by itself.
+    const other = newGame();
+    other.nation = 'NED';
+    expect(take(p, other).nations).toEqual(['ENG']);
+  });
+
+  it.each(['Easy', 'Normal'] as Difficulty[])('gives one pick for reaching the top tier on %s', (difficulty) => {
+    let p = take(emptyProfile(), newGame(difficulty));
+    expect(picksLeft(p)).toBe(0);
+    p = take(p, topFlightCareer(difficulty));
+    expect(nationState(p, 'ENG')).toBe('reached');
+    expect(picksLeft(p)).toBe(1);
+    expect(hardOpen(p, 'ENG')).toBe(false);
+
+    const picked = unlockNation(p, 'NED');
+    expect(picked.nations).toEqual(['ENG', 'NED']);
+    expect(picksLeft(picked)).toBe(0);
+    // No pick left: nothing more opens.
+    expect(unlockNation(picked, 'BEL')).toBe(picked);
+  });
+
+  it('gives the pick once per nation, whatever the difficulty or the career', () => {
+    let p = take(emptyProfile(), topFlightCareer('Easy'));
+    p = take(p, topFlightCareer('Normal'));
+    p = take(p, titleCareer('Normal'));
+    expect(Object.keys(p.reached)).toEqual(['ENG']);
+    expect(picksLeft(p)).toBe(1);
+    p = unlockNation(p, 'NED');
+    p = take(p, topFlightCareer('Easy', 'NED'));
+    expect(picksLeft(p)).toBe(1);
+    expect(unlockNation(p, 'ENG')).toBe(p);
+    expect(unlockNation(p, 'XXX')).toBe(p);
+  });
+
+  it('never offers more picks than there are locked nations', () => {
+    const nations = ['ENG', 'NED'];
+    let p = take(emptyProfile(), topFlightCareer('Normal'));
+    expect(picksLeft(p, nations)).toBe(1);
+    p = unlockNation(p, 'NED', nations);
+    p = absorbCareer(p, topFlightCareer('Normal', 'NED'), 1, nations).profile;
+    expect(picksLeft(p, nations)).toBe(0);
+  });
+
+  it('opens Hard mode with the title on Normal, not on Easy', () => {
+    const easy = take(emptyProfile(), titleCareer('Easy'));
+    expect(hardOpen(easy, 'ENG')).toBe(false);
+    expect(nationState(easy, 'ENG')).toBe('reached');
+    expect(picksLeft(easy)).toBe(1);
+
+    const normal = take(easy, titleCareer('Normal'));
+    expect(hardOpen(normal, 'ENG')).toBe(true);
+    expect(hardOpen(normal, 'NED')).toBe(false);
+    expect(nationState(normal, 'ENG')).toBe('normal');
+
+    const hard = take(normal, titleCareer('Hard'));
+    expect(nationState(hard, 'ENG')).toBe('hard');
+    expect(picksLeft(hard)).toBe(1);
+  });
+
+  it('leaves out careers from before a reset', () => {
+    const old = titleCareer('Normal');
+    old.savedAt = 100;
+    let p = take(emptyProfile(), old, 150);
+    expect(earnedCount(p)).toBeGreaterThan(0);
+    p = resetProfile(200);
+    expect(firstStart(p)).toBe(true);
+    const after = absorbCareer(p, old, 250);
+    expect(after.profile).toBe(p);
+    expect(after.fresh).toEqual([]);
+
+    const fresh = titleCareer('Normal', 'NED');
+    fresh.savedAt = 300;
+    p = take(p, fresh, 300);
+    expect(p.nations).toEqual(['NED']);
+    expect(hardOpen(p, 'NED')).toBe(true);
   });
 });
