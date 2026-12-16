@@ -57,6 +57,21 @@ export const SQUAD = {
 export const TIER_QUALITY = [0, 74, 65, 57, 49, 42];
 export const TIER_SPREAD = 5;
 
+/**
+ * What a nation's stars change, by stars from 1 to 5 (nationStars in nations.ts).
+ * Two stars play as the game did before nations had stars.
+ * - startGap: rating points on your first squad and manager, against the fifth
+ *   tier's average. A hard nation starts you behind the league.
+ * - spread: how far the clubs of a tier lie apart when the world is made, as a
+ *   multiplier. A hard nation has stronger clubs at the top of every tier.
+ * Wages need no setting of their own: they follow a player's rating, so a
+ * strong nation's wage bill is higher at every tier.
+ */
+export const NATION_DIFFICULTY = {
+  startGap: [0, 1, 0, -1, -2, -3],
+  spread: [0, 0.85, 1, 1.1, 1.2, 1.3],
+};
+
 export const FINANCE = {
   /** TV money per week by tier. */
   tvPerWeek: [0, 520_000, 70_000, 14_000, 4_000, 1_200],

@@ -68,7 +68,7 @@ const t5 = (name: string, groupNames: [string, string], size: number): TierRule 
 
 export const NATIONS: Record<NationId, NationRule> = {
   ENG: {
-    id: 'ENG', name: 'England', adjective: 'English', language: 'English', rank: 1, strength: 1, money: 1.3, defaultCurrency: '£',
+    id: 'ENG', name: 'England', adjective: 'English', language: 'English', rank: 1, strength: 3, money: 1.3, defaultCurrency: '£',
     cupName: 'Association Challenge Cup',
     tiers: [
       { tier: 1, name: 'Premier Division', groupNames: [''], size: 20, down: 3, upDirect: 0 },
@@ -79,7 +79,7 @@ export const NATIONS: Record<NationId, NationRule> = {
     ],
   },
   ESP: {
-    id: 'ESP', name: 'Spain', adjective: 'Spanish', language: 'Spanish', rank: 3, strength: 1, money: 1.0, defaultCurrency: '€',
+    id: 'ESP', name: 'Spain', adjective: 'Spanish', language: 'Spanish', rank: 3, strength: 2, money: 1.0, defaultCurrency: '€',
     cupName: 'Copa Nacional',
     tiers: [
       { tier: 1, name: 'Primera Liga', groupNames: [''], size: 20, down: 3, upDirect: 0 },
@@ -90,7 +90,7 @@ export const NATIONS: Record<NationId, NationRule> = {
     ],
   },
   GER: {
-    id: 'GER', name: 'Germany', adjective: 'German', language: 'German', rank: 4, strength: 1, money: 1.05, defaultCurrency: '€',
+    id: 'GER', name: 'Germany', adjective: 'German', language: 'German', rank: 4, strength: 2, money: 1.05, defaultCurrency: '€',
     cupName: 'Verbandspokal',
     tiers: [
       { tier: 1, name: 'Erste Liga', groupNames: [''], size: 18, down: 2, upDirect: 0 },
@@ -101,7 +101,7 @@ export const NATIONS: Record<NationId, NationRule> = {
     ],
   },
   ITA: {
-    id: 'ITA', name: 'Italy', adjective: 'Italian', language: 'Italian', rank: 2, strength: 1, money: 1.0, defaultCurrency: '€',
+    id: 'ITA', name: 'Italy', adjective: 'Italian', language: 'Italian', rank: 2, strength: 2, money: 1.0, defaultCurrency: '€',
     cupName: 'Coppa Nazionale',
     tiers: [
       { tier: 1, name: 'Divisione Uno', groupNames: [''], size: 20, down: 3, upDirect: 0 },
@@ -235,6 +235,16 @@ export const NATIONS: Record<NationId, NationRule> = {
 };
 
 export const NATION_IDS = Object.keys(NATIONS) as NationId[];
+
+/**
+ * How hard a nation is, from 1 star (the gentlest climb) to 5. The stars
+ * follow the rank: rank 1 has five, ranks 2 to 4 four, ranks 5 to 7 three,
+ * ranks 8 to 11 two and the rest one. What they change is in NATION_DIFFICULTY (config.ts).
+ */
+export function nationStars(nation: NationId): 1 | 2 | 3 | 4 | 5 {
+  const { rank } = NATIONS[nation];
+  return rank <= 1 ? 5 : rank <= 4 ? 4 : rank <= 7 ? 3 : rank <= 11 ? 2 : 1;
+}
 
 /** Matchdays a group plays in a season: a full round robin `meet` times over (a bye round each time when the size is odd). */
 export function matchdays(size: number, meet = 2): number {

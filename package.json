@@ -8,7 +8,8 @@
     "build": "tsc -b && vite build",
     "lint": "oxlint",
     "preview": "vite preview",
-    "test": "vitest run"
+    "test": "vitest run",
+    "balance": "VITE_BALANCE=1 vitest run --silent=false src/game/__tests__/balance.test.ts"
   },
   "dependencies": {
     "firebase": "^13.5.0",

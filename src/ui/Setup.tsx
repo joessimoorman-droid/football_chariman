@@ -12,6 +12,7 @@ import { firstStart, hardOpen, nationOpen, picksLeft } from '../game/profile';
 import { Badge, Sheet, textOn } from './common';
 import { Flag } from './Flag';
 import { currentProfile, unlock, useProfile } from './profileStore';
+import { Stars } from './Stars';
 import { NationMark } from './Unlocks';
 
 const STEPS = ['Nation', 'Club', 'Chairman', 'Resources'];
@@ -115,7 +116,10 @@ export function Setup({ slot, onCancel, onStart }: { slot: number; onCancel: () 
       {step === 0 && (
         <div className="stack">
           <h2>Choose your nation</h2>
-          <p className="muted">You start in the fifth tier. Every nation has five tiers with its own promotion rules.</p>
+          <p className="muted">
+            You start in the fifth tier. Every nation has five tiers with its own promotion rules. Stars show how hard a nation is: more stars mean stronger leagues and a
+            weaker first squad.
+          </p>
           <div className="notice">
             {first
               ? 'This is your first career, so every nation is open. Once it starts, the others lock: you unlock one each time you take a club to the top tier.'
@@ -137,7 +141,10 @@ export function Setup({ slot, onCancel, onStart }: { slot: number; onCancel: () 
                   aria-label={open ? undefined : `${NATIONS[n].name}, locked`}
                 >
                   <Flag nation={n} width={44} />
-                  <span>{NATIONS[n].name}</span>
+                  <span className="choice-text">
+                    {NATIONS[n].name}
+                    <Stars nation={n} />
+                  </span>
                   {!open && <NationMark state="locked" />}
                 </button>
               );
@@ -145,7 +152,9 @@ export function Setup({ slot, onCancel, onStart }: { slot: number; onCancel: () 
           </div>
           {asking && (
             <Sheet title={`Unlock ${NATIONS[asking].name}?`} onClose={() => setAsking(null)} className="popup">
-              <p>This uses your pick. New careers can then start in the {NATIONS[asking].tiers[4].name}.</p>
+              <p>
+            <Stars nation={asking} /> This uses your pick. New careers can then start in the {NATIONS[asking].tiers[4].name}.
+          </p>
               <div className="popup-actions">
                 <button className="btn ghost" onClick={() => setAsking(null)}>
                   Back
