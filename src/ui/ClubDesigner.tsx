@@ -7,7 +7,7 @@ import { Badge, EmblemMark } from './common';
 import { KIT_PATTERNS, usesTertiary } from '../game/kits';
 import { Jersey } from './Jersey';
 
-const MAX_LAYERS = 6;
+const MAX_LAYERS = 100;
 
 /** Home or away kit: a design, then its colours (the third only for designs that use one). */
 export function KitEditor({ title, kit, onChange, quick = [] }: { title: string; kit: Kit; onChange: (k: Kit) => void; quick?: string[] }) {
@@ -47,7 +47,7 @@ function Slider({ label, min, max, step, value, onChange }: { label: string; min
   );
 }
 
-/** The crest: an outline shape, a background pattern and colours, and up to six layered designs. */
+/** The crest: an outline shape, a background pattern and colours, and up to 100 layered designs. */
 export function CrestEditor({ badge, kit, onChange }: { badge: BadgeT; kit: Kit; onChange: (b: BadgeT) => void }) {
   const layers = badge.layers ?? [];
   const [sel, setSel] = useState(0);
