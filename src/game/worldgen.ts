@@ -5,6 +5,7 @@ import { TYPICAL_FANBASE } from './finance';
 import { NATIONS, groupLabel, nationStars } from './nations';
 import { shortName, uniqueClubName } from './names';
 import { NAMES_VERSION } from './nameMigration';
+import { realBadge, realClubs, type RealClub } from './realClubs';
 import { worldNames } from './nameRegistry';
 import { fullNameOf, generateName } from './personNames';
 import { createSquad } from './players';
@@ -23,7 +24,8 @@ export const KIT_COLOURS = [
 ];
 
 export const BADGE_SHAPES: Badge['shape'][] = ['shield', 'circle', 'diamond', 'square'];
-export const BADGE_ICONS = ['★', '♜', '⚑', '✦', '♞', '⚓', '☀', '♛', '⬢', '✚', '⚡', '❖'];
+export const BADGE_PATTERNS: NonNullable<Badge['pattern']>[] = ['plain', 'stripes', 'hoops', 'halves', 'sash', 'quarters', 'cross', 'band', 'chevron'];
+export const BADGE_ICONS = ['★', '♜', '⚑', '✦', '♞', '⚓', '☀', '♛', '⬢', '✚', '⚡', '❖', '⚒', '⚔', '⚜', '♣', '♥', '☾', '♆', '⚙', '❀'];
 
 export const PRESETS: Record<string, SetupSliders> = {
   Balanced: { cash: 5, squad: 5, stadium: 5, training: 5, academy: 5, fanbase: 5, sponsors: 5 },
@@ -153,8 +155,21 @@ export function createWorld(opts: NewGameOptions): GameState {
   const groups: LeagueGroup[] = [];
   const usedNames = new Set<string>([opts.clubName]);
   const people = new Set<string>([opts.chairmanName]);
+  // Look-alikes of the nation's real clubs fill the divisions from the top down,
+  // in their real order of size; the rest of the pyramid is made up.
+  const real = realClubs(opts.nation).filter((c) => c.name !== opts.clubName);
+  for (const c of real) usedNames.add(c.name);
+  let realNext = 0;
 
   for (const rule of nation.tiers) {
+    const slots = rule.groupNames.length * rule.size - (rule.tier === 5 ? 1 : 0);
+    const taken = real.slice(realNext, realNext + slots);
+    realNext += taken.length;
+    // rank 0 is the biggest club of the tier, 1 the smallest; spread at random over the tier's groups.
+    const tierPool: ({ club: RealClub; rank: number } | null)[] = rng.shuffle([
+      ...taken.map((club, i) => ({ club, rank: taken.length > 1 ? i / (taken.length - 1) : 0.5 })),
+      ...Array<null>(slots - taken.length).fill(null),
+    ]);
     rule.groupNames.forEach((_, gi) => {
       const group: LeagueGroup = {
         id: `${opts.nation}-${rule.tier}-${gi}`,
@@ -166,9 +181,12 @@ export function createWorld(opts: NewGameOptions): GameState {
       for (let c = 0; c < rule.size; c++) {
         const isPlayer = rule.tier === 5 && gi === 0 && c === 0;
         const id = newId();
-        const named = isPlayer ? { name: opts.clubName, town: opts.town } : uniqueClubName(rng, opts.nation, usedNames);
-        const quality = TIER_QUALITY[rule.tier] + nation.strength + rng.normal() * TIER_SPREAD * 0.6 * NATION_DIFFICULTY.spread[stars];
-        const fanbase = Math.round(TYPICAL_FANBASE[rule.tier] * rng.range(0.55, 1.7));
+        const look = isPlayer ? null : tierPool.pop() ?? null;
+        const named = isPlayer ? { name: opts.clubName, town: opts.town } : look ? look.club : uniqueClubName(rng, opts.nation, usedNames);
+        // The bigger real clubs start a little stronger and better supported than the rest of their tier.
+        const stature = look ? 0.5 - look.rank : 0;
+        const quality = TIER_QUALITY[rule.tier] + nation.strength + stature * TIER_SPREAD * 0.6 + rng.normal() * TIER_SPREAD * 0.6 * NATION_DIFFICULTY.spread[stars];
+        const fanbase = Math.round(TYPICAL_FANBASE[rule.tier] * rng.range(0.55, 1.7) * (1 + stature * 0.8));
         const reputation = Math.round(Math.max(5, Math.min(95, [0, 80, 62, 47, 35, 24][rule.tier] + (quality - TIER_QUALITY[rule.tier]) * 1.5 + rng.normal() * 3)));
         const managerId = newId();
         managers[managerId] = createManager(rng, managerId, opts.nation, quality + rng.normal() * 6, people);
@@ -176,10 +194,14 @@ export function createWorld(opts: NewGameOptions): GameState {
         const club: Club = {
           id,
           name: named.name,
-          shortName: shortName(named.name, named.town),
+          shortName: look ? look.club.short : shortName(named.name, named.town),
           town: named.town,
-          kit: isPlayer ? opts.kit : randomKit(rng),
-          badge: isPlayer ? opts.badge : { shape: rng.pick(BADGE_SHAPES), icon: rng.pick(BADGE_ICONS) },
+          kit: isPlayer ? opts.kit : look ? { ...look.club.kit } : randomKit(rng),
+          badge: isPlayer
+            ? opts.badge
+            : look
+              ? realBadge(look.club, rng.pick(BADGE_SHAPES), rng.pick(BADGE_ICONS))
+              : { shape: rng.pick(BADGE_SHAPES), icon: rng.pick(BADGE_ICONS) },
           reputation,
           fanbase,
           fanMood: 60,

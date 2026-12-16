@@ -6,7 +6,7 @@ import { NATIONS, NATION_IDS } from '../game/nations';
 import { Rng } from '../game/rng';
 import type { Badge as BadgeT, Difficulty, NationId, SetupSliders } from '../game/types';
 import {
-  BADGE_ICONS, BADGE_SHAPES, fitToBudget, KIT_COLOURS, PRESETS, randomSliders, SLIDER_LABELS, sliderMaxFor, sliderTotal, type NewGameOptions,
+  BADGE_ICONS, BADGE_PATTERNS, BADGE_SHAPES, fitToBudget, KIT_COLOURS, PRESETS, randomSliders, SLIDER_LABELS, sliderMaxFor, sliderTotal, type NewGameOptions,
 } from '../game/worldgen';
 import { firstStart, hardOpen, nationOpen, picksLeft } from '../game/profile';
 import { Badge, Sheet, textOn } from './common';
@@ -216,6 +216,16 @@ export function Setup({ slot, onCancel, onStart }: { slot: number; onCancel: () 
               {BADGE_SHAPES.map((s) => (
                 <button key={s} className={`choice small ${badge.shape === s ? 'selected' : ''}`} onClick={() => setBadge({ ...badge, shape: s })}>
                   <Badge badge={{ ...badge, shape: s }} kit={kit} size={36} />
+                </button>
+              ))}
+            </div>
+          </div>
+          <div className="field">
+            <span>Badge pattern</span>
+            <div className="row wrap">
+              {BADGE_PATTERNS.map((pt) => (
+                <button key={pt} className={`choice small ${(badge.pattern ?? 'plain') === pt ? 'selected' : ''}`} onClick={() => setBadge({ ...badge, pattern: pt })} aria-label={`Pattern ${pt}`}>
+                  <Badge badge={{ ...badge, pattern: pt }} kit={kit} size={36} />
                 </button>
               ))}
             </div>

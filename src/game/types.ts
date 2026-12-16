@@ -147,9 +147,13 @@ export interface Kit {
   secondary: string;
 }
 
+export type BadgePattern = 'plain' | 'stripes' | 'hoops' | 'halves' | 'sash' | 'quarters' | 'cross' | 'band' | 'chevron';
+
 export interface Badge {
   shape: 'shield' | 'circle' | 'diamond' | 'square';
   icon: string; // a single emoji-free glyph from a fixed list
+  /** Second-colour pattern across the crest; older saves have none, which reads as plain. */
+  pattern?: BadgePattern;
 }
 
 export interface ClubFinances {

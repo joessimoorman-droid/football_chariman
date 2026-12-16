@@ -1,5 +1,5 @@
-import { useEffect, type CSSProperties, type ReactNode } from 'react';
-import type { Badge as BadgeT, Kit } from '../game/types';
+import { useEffect, useId, type CSSProperties, type ReactNode } from 'react';
+import type { Badge as BadgeT, BadgePattern, Kit } from '../game/types';
 
 /** Black or white, whichever reads better on the colour. */
 export function textOn(hex: string): string {
@@ -12,28 +12,75 @@ export function textOn(hex: string): string {
   return L > 0.4 ? '#111111' : '#ffffff';
 }
 
-export function Badge({ badge, kit, size = 44 }: { badge: BadgeT; kit: Kit; size?: number }) {
-  const s = 100;
-  let shape: ReactNode;
-  const common = { fill: kit.primary, stroke: kit.secondary, strokeWidth: 8 };
-  switch (badge.shape) {
-    case 'circle':
-      shape = <circle cx={50} cy={50} r={44} {...common} />;
-      break;
-    case 'diamond':
-      shape = <polygon points="50,4 96,50 50,96 4,50" {...common} strokeLinejoin="round" />;
-      break;
-    case 'square':
-      shape = <rect x={8} y={8} width={84} height={84} rx={14} {...common} />;
-      break;
+const SHAPE_PATHS: Record<BadgeT['shape'], string> = {
+  shield: 'M10 10 H90 V48 C90 74 70 88 50 96 C30 88 10 74 10 48 Z',
+  circle: 'M50 6 A44 44 0 1 1 49.99 6 Z',
+  diamond: 'M50 4 L96 50 L50 96 L4 50 Z',
+  square: 'M22 8 H78 Q92 8 92 22 V78 Q92 92 78 92 H22 Q8 92 8 78 V22 Q8 8 22 8 Z',
+};
+
+/** The second-colour shapes a crest pattern paints over the main colour (clipped to the badge). */
+function patternMarks(pattern: BadgePattern | undefined, fill: string): ReactNode {
+  switch (pattern) {
+    case 'stripes':
+      return [18, 42, 66].map((x) => <rect key={x} x={x} y={0} width={14} height={100} fill={fill} />);
+    case 'hoops':
+      return [16, 44, 72].map((y) => <rect key={y} x={0} y={y} width={100} height={14} fill={fill} />);
+    case 'halves':
+      return <rect x={50} y={0} width={50} height={100} fill={fill} />;
+    case 'sash':
+      return <polygon points="0,18 18,0 100,82 82,100" fill={fill} />;
+    case 'quarters':
+      return (
+        <>
+          <rect x={50} y={0} width={50} height={50} fill={fill} />
+          <rect x={0} y={50} width={50} height={50} fill={fill} />
+        </>
+      );
+    case 'cross':
+      return (
+        <>
+          <rect x={41} y={0} width={18} height={100} fill={fill} />
+          <rect x={0} y={34} width={100} height={18} fill={fill} />
+        </>
+      );
+    case 'band':
+      return <rect x={0} y={36} width={100} height={22} fill={fill} />;
+    case 'chevron':
+      return <polygon points="0,10 50,62 100,10 100,34 50,86 0,34" fill={fill} />;
     default:
-      shape = <path d="M10 10 H90 V48 C90 74 70 88 50 96 C30 88 10 74 10 48 Z" {...common} strokeLinejoin="round" />;
+      return null;
   }
+}
+
+export function Badge({ badge, kit, size = 44 }: { badge: BadgeT; kit: Kit; size?: number }) {
+  const clip = `badge${useId().replace(/[^a-zA-Z0-9_-]/g, '')}`;
+  const d = SHAPE_PATHS[badge.shape] ?? SHAPE_PATHS.shield;
+  const patterned = !!badge.pattern && badge.pattern !== 'plain';
+  const cy = badge.shape === 'shield' ? 48 : 50;
+  // A text-style variation selector keeps glyphs such as ⚓ from turning into coloured emoji.
+  const icon = `${badge.icon}\uFE0E`;
   return (
-    <svg width={size} height={size} viewBox={`0 0 ${s} ${s}`} aria-hidden="true" style={{ flexShrink: 0 }}>
-      {shape}
-      <text x={50} y={badge.shape === 'shield' ? 58 : 62} textAnchor="middle" dominantBaseline="middle" fontSize={44} fill={kit.secondary} fontWeight={700}>
-        {badge.icon}
+    <svg width={size} height={size} viewBox="0 0 100 100" aria-hidden="true" style={{ flexShrink: 0 }}>
+      <defs>
+        <clipPath id={clip}>
+          <path d={d} />
+        </clipPath>
+      </defs>
+      <path d={d} fill={kit.primary} />
+      <g clipPath={`url(#${clip})`}>{patternMarks(badge.pattern, kit.secondary)}</g>
+      <path d={d} fill="none" stroke={kit.secondary} strokeWidth={8} strokeLinejoin="round" />
+      {patterned && <circle cx={50} cy={cy} r={23} fill={kit.primary} stroke={kit.secondary} strokeWidth={4} />}
+      <text
+        x={50}
+        y={cy + (patterned ? 2 : badge.shape === 'shield' ? 10 : 12)}
+        textAnchor="middle"
+        dominantBaseline="middle"
+        fontSize={patterned ? 28 : 44}
+        fill={kit.secondary}
+        fontWeight={700}
+      >
+        {icon}
       </text>
     </svg>
   );

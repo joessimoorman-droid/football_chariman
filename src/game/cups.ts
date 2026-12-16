@@ -5,6 +5,7 @@ import { applyMatchToPlayers, prepareSide, simulateMatch, type Side } from './ma
 import { noteStints } from './playerHistory';
 import { leagueWeeks, NATIONS, NATION_IDS } from './nations';
 import { clubName, shortName, townName } from './names';
+import { realBadge, realClubs } from './realClubs';
 import { worldNames } from './nameRegistry';
 import { createSquad } from './players';
 import { Rng } from './rng';
@@ -794,24 +795,39 @@ function pairUp(rng: Rng, a: number[], b: number[], ok: (x: number, y: number) =
 
 function createForeignClub(state: GameState, rng: Rng, cc: ContinentalCup, nation: NationId, place: number): number {
   const id = state.nextId++;
-  const taken = new Set(Object.values(cc.foreignClubs).map((c) => c.town));
-  let town = townName(rng, nation);
-  for (let i = 0; i < 20 && taken.has(town); i++) town = townName(rng, nation);
-  const name = clubName(rng, nation, town);
+  // Look-alikes of the nation's real clubs, the higher places drawn from its biggest names.
+  const takenNames = new Set(Object.values(cc.foreignClubs).map((c) => c.name));
+  const window = realClubs(nation).slice(place - 1, place + 3).filter((c) => !takenNames.has(c.name));
+  const look = window.length ? rng.pick(window) : null;
+  let town: string;
+  let name: string;
+  if (look) {
+    town = look.town;
+    name = look.name;
+  } else {
+    const taken = new Set(Object.values(cc.foreignClubs).map((c) => c.town));
+    town = townName(rng, nation);
+    for (let i = 0; i < 20 && taken.has(town); i++) town = townName(rng, nation);
+    name = clubName(rng, nation, town);
+  }
   const quality = TIER_QUALITY[1] + NATIONS[nation].strength + ([4, 2, 0, -1, -2, -3][place - 1] ?? -4) + rng.normal() * 2;
   const managerId = state.nextId++;
   cc.foreignManagers[managerId] = createManager(rng, managerId, nation, quality + rng.normal() * 4, worldNames(state));
-  const primary = rng.pick(KIT_COLOURS);
-  let secondary = rng.pick(KIT_COLOURS);
-  while (secondary === primary) secondary = rng.pick(KIT_COLOURS);
+  let kit = look ? { ...look.kit } : null;
+  if (!kit) {
+    const primary = rng.pick(KIT_COLOURS);
+    let secondary = rng.pick(KIT_COLOURS);
+    while (secondary === primary) secondary = rng.pick(KIT_COLOURS);
+    kit = { primary, secondary };
+  }
   const fanbase = Math.round(rng.range(30_000, 80_000));
   cc.foreignClubs[id] = {
     id,
     name,
-    shortName: shortName(name, town),
+    shortName: look ? look.short : shortName(name, town),
     town,
-    kit: { primary, secondary },
-    badge: { shape: rng.pick(BADGE_SHAPES), icon: rng.pick(BADGE_ICONS) },
+    kit,
+    badge: look ? realBadge(look, rng.pick(BADGE_SHAPES), rng.pick(BADGE_ICONS)) : { shape: rng.pick(BADGE_SHAPES), icon: rng.pick(BADGE_ICONS) },
     reputation: Math.round(Math.max(60, Math.min(98, 80 + (quality - TIER_QUALITY[1]) * 1.5))),
     fanbase,
     fanMood: 60,
