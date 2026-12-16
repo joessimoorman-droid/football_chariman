@@ -66,7 +66,8 @@ describe('loaning players out', () => {
         k.potential = k.rating + 25;
         k.growthCurve = 0;
       }
-      const [a, b] = kids;
+      // The two best of the intake: a weak one gets few games anywhere, which depends on the generated world.
+      const [a, b] = [...kids].sort((x, y) => y.rating - x.rating);
       const start = { a: a.rating, b: b.rating };
       const offer = loanOffers(s, a).find((o) => o.clubId === 0)!;
       expect(loanOut(s, a.id, offer, loanLengths(s).find((l) => l.id === 'full')!)).toBeNull();

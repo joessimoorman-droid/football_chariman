@@ -159,7 +159,7 @@ export function startSeason(state: GameState): void {
   state.week = 0;
   state.phase = 'season';
   const newId = () => state.nextId++;
-  for (const g of state.groups) g.fixtures = makeFixtures(rng, g.clubIds, L, newId);
+  for (const g of state.groups) g.fixtures = makeFixtures(rng, g.clubIds, L, newId, tierRule(state.nation, g.tier).meet);
   for (const p of Object.values(state.players)) p.seasonStartRating = p.rating;
 
   const idx = squadIndex(state);

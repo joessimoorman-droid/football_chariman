@@ -167,9 +167,19 @@ export const CUPS = {
   crowdBoost: 1.2,
   /** Fitness players get back between a midweek cup match and the weekend. */
   midweekRecovery: 8,
-  /** Top-tier places that go straight into the Continental Champions Cup groups, and the last place in its qualifying round. */
-  continentalDirect: 2,
-  continentalQualifying: 6,
+  /**
+   * Continental Champions Cup places by nation rank (NationRule.rank): how many
+   * top-tier places go straight into the groups, and how many after those play
+   * the qualifying round. Each row covers ranks up to `rank`.
+   */
+  continentalPlaces: [
+    { rank: 3, direct: 3, qualifying: 1 },
+    { rank: 4, direct: 2, qualifying: 2 },
+    { rank: 6, direct: 2, qualifying: 1 },
+    { rank: Infinity, direct: 1, qualifying: 1 },
+  ],
+  /** Clubs in the Continental Champions Cup group stage (groups of four). */
+  continentalGroupClubs: 32,
   /** Continental Champions Cup prize money (the same in every nation). */
   continental: {
     /** For playing the qualifying round. */

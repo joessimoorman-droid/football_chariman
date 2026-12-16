@@ -70,6 +70,55 @@ export const NAME_POOLS: Record<NationId, NamePool> = {
     townEnd: ['kerke', 'gem', 'hout', 'dael', 'zele', 'rode', 'mont', 'fontaine', 'velde', 'beke', 'veld', 'ville'],
     clubPatterns: ['KV {T}', 'RFC {T}', 'KSV {T}', 'Royal {T}', 'SK {T}', 'FC {T}', 'KFC {T}', 'RC {T}', 'Sporting {T}', 'Excelsior {T}'],
   },
+  CZE: {
+    first: ['Jakub', 'Tomáš', 'Lukáš', 'Ondřej', 'Martin', 'Jan', 'Petr', 'David', 'Adam', 'Matěj', 'Vojtěch', 'Filip', 'Michal', 'Dominik', 'Marek', 'Pavel', 'Jiří', 'Daniel', 'Šimon', 'Václav'],
+    last: ['Dvořák', 'Novotný', 'Procházka', 'Kučera', 'Veselý', 'Horák', 'Němec', 'Pokorný', 'Marek', 'Pospíšil', 'Hájek', 'Král', 'Jelínek', 'Růžička', 'Beneš', 'Fiala', 'Sedláček', 'Doležal', 'Zeman', 'Kolář'],
+    townStart: ['Horní', 'Dolní', 'Nové', 'Staré', 'Vel', 'Kamen', 'Lip', 'Bor', 'Hrad', 'Brez', 'Dub', 'Mlad', 'Vys', 'Hor'],
+    townEnd: ['ice', 'ov', 'any', 'ín', 'ec', 'ná', 'ovice', 'ešov', 'any nad Lesem', 'ník', 'ava', 'ín Hora'],
+    clubPatterns: ['FK {T}', 'SK {T}', 'TJ {T}', 'FC {T}', 'Slavoj {T}', 'Sokol {T}', 'Viktorie {T}', 'Baník {T}', 'Jiskra {T}', 'MFK {T}'],
+  },
+  TUR: {
+    first: ['Emre', 'Burak', 'Mert', 'Kerem', 'Arda', 'Yusuf', 'Ömer', 'Can', 'Oğuz', 'Barış', 'Selim', 'Kaan', 'Furkan', 'Berk', 'Enes', 'Hakan', 'Serkan', 'Tolga', 'Volkan', 'Umut'],
+    last: ['Yılmaz', 'Kaya', 'Demir', 'Şahin', 'Çelik', 'Yıldız', 'Aydın', 'Öztürk', 'Arslan', 'Doğan', 'Kılıç', 'Aslan', 'Çetin', 'Kara', 'Koç', 'Kurt', 'Özdemir', 'Polat', 'Erdem', 'Güneş'],
+    townStart: ['Kara', 'Ak', 'Yeşil', 'Göl', 'Dere', 'Taş', 'Çam', 'Ilı', 'Kızıl', 'Bey', 'Sarı', 'Gök', 'Deniz', 'Yeni'],
+    townEnd: ['köy', 'ova', 'dağ', 'pınar', 'kent', 'yurt', 'hisar', 'şehir', 'su', 'kaya', 'tepe', 'bağ'],
+    clubPatterns: ['{T}spor', '{T} Spor Kulübü', '{T} Belediyespor', '{T} Gençlik', '{T} İdmanyurdu', '{T} Gücü', '{T} FK', 'Yeni {T}spor', '{T} Ekspres', '{T} Yıldızspor'],
+  },
+  NOR: {
+    first: ['Jonas', 'Magnus', 'Sander', 'Henrik', 'Emil', 'Kristian', 'Martin', 'Andreas', 'Ola', 'Eirik', 'Sindre', 'Håkon', 'Torbjørn', 'Fredrik', 'Vegard', 'Sivert', 'Mathias', 'Lars', 'Even', 'Tobias'],
+    last: ['Hansen', 'Johansen', 'Olsen', 'Larsen', 'Andersen', 'Pedersen', 'Nilsen', 'Kristiansen', 'Berg', 'Haugen', 'Hagen', 'Bakken', 'Solberg', 'Lunde', 'Strand', 'Moen', 'Eide', 'Dahl', 'Lie', 'Aas'],
+    townStart: ['Sjø', 'Fjell', 'Bjør', 'Ås', 'Lund', 'Vik', 'Strand', 'Holm', 'Dal', 'Skog', 'Elve', 'Nord', 'Sør', 'Øst'],
+    townEnd: ['vik', 'heim', 'dal', 'nes', 'sund', 'fjord', 'stad', 'vang', 'berg', 'øy', 'haug', 'bø'],
+    clubPatterns: ['{T} IL', '{T} FK', '{T} BK', 'IF {T}', '{T} SK', 'Sportsklubben {T}', '{T} Fotball', 'Ballklubben {T}', 'Idrettslaget {T}', '{T} Ballklubb'],
+  },
+  GRE: {
+    first: ['Giorgos', 'Dimitris', 'Kostas', 'Nikos', 'Giannis', 'Christos', 'Panagiotis', 'Vasilis', 'Thanasis', 'Michalis', 'Stelios', 'Alexandros', 'Petros', 'Andreas', 'Lefteris', 'Manolis', 'Spyros', 'Sotiris', 'Antonis', 'Ilias'],
+    last: ['Papadopoulos', 'Georgiou', 'Nikolaidis', 'Ioannou', 'Karagiannis', 'Vlachos', 'Papageorgiou', 'Oikonomou', 'Makris', 'Antoniou', 'Pappas', 'Dimitriou', 'Christodoulou', 'Konstantinidis', 'Lazaridis', 'Theodorou', 'Athanasiou', 'Panagiotou', 'Kyriakou', 'Stavrou'],
+    townStart: ['Neo', 'Palaio', 'Ano', 'Kato', 'Agia', 'Kali', 'Melo', 'Leuko', 'Platano', 'Elaio', 'Kastro', 'Mavro'],
+    townEnd: ['chori', 'polis', 'kastro', 'nisi', 'limani', 'vouno', 'kampos', 'pyrgos', 'rema', 'pigi', 'thea', 'gialos'],
+    clubPatterns: ['AO {T}', 'PAS {T}', 'Asteras {T}', 'AE {T}', 'Atromitos {T}', 'Panathlitikos {T}', 'Iraklis {T}', 'Thyella {T}', 'Doxa {T}', 'Aris {T}'],
+  },
+  AUT: {
+    first: ['Lukas', 'David', 'Simon', 'Florian', 'Tobias', 'Fabian', 'Philipp', 'Stefan', 'Michael', 'Thomas', 'Christoph', 'Dominik', 'Patrick', 'Manuel', 'Julian', 'Matthias', 'Andreas', 'Raphael', 'Markus', 'Sebastian'],
+    last: ['Gruber', 'Huber', 'Bauer', 'Wagner', 'Pichler', 'Steiner', 'Moser', 'Mayer', 'Hofer', 'Leitner', 'Berger', 'Fuchs', 'Eder', 'Fischer', 'Schmid', 'Winkler', 'Weber', 'Schwarz', 'Maier', 'Reiter'],
+    townStart: ['Sankt Jo', 'Alm', 'Bad Ried', 'Ebers', 'Gries', 'Hall', 'Kirch', 'Lang', 'Matt', 'Ober', 'Raab', 'Stein', 'Unter', 'Wald'],
+    townEnd: ['ach', 'au', 'dorf', 'egg', 'kirchen', 'brunn', 'stein', 'tal', 'hof', 'berg', 'wang', 'feld'],
+    clubPatterns: ['SV {T}', 'SK {T}', 'FC {T}', 'ASK {T}', 'USV {T}', 'SC {T}', 'Union {T}', 'ATSV {T}', 'FAC {T}', 'Admira {T}'],
+  },
+  SCO: {
+    first: ['Callum', 'Ross', 'Euan', 'Fraser', 'Lewis', 'Jamie', 'Craig', 'Scott', 'Kyle', 'Liam', 'Ryan', 'Andrew', 'Stuart', 'Gregor', 'Ewan', 'Hamish', 'Calum', 'Darren', 'Murray', 'Blair'],
+    last: ['MacLeod', 'Fraser', 'Stewart', 'Campbell', 'Ross', 'Murray', 'MacDonald', 'Robertson', 'Paterson', 'Reid', 'Cameron', 'Sinclair', 'Duncan', 'Grant', 'McKenzie', 'Henderson', 'Ferguson', 'Kerr', 'Drummond', 'Lindsay'],
+    townStart: ['Kil', 'Auch', 'Glen', 'Strath', 'Inver', 'Dun', 'Bal', 'Kin', 'Aber', 'Loch', 'Craig', 'Pit'],
+    townEnd: ['muir', 'ross', 'more', 'lochy', 'ness', 'burn', 'kirk', 'brae', 'haven', 'ford', 'garry', 'alloch'],
+    clubPatterns: ['{T} FC', '{T} Thistle', '{T} Athletic', '{T} Rovers', '{T} United', '{T} Academicals', '{T} Victoria', '{T} Albion', '{T} Rangers', '{T} Star'],
+  },
+  POL: {
+    first: ['Jakub', 'Kacper', 'Szymon', 'Mateusz', 'Bartosz', 'Michał', 'Kamil', 'Piotr', 'Paweł', 'Tomasz', 'Łukasz', 'Krzysztof', 'Wojciech', 'Dawid', 'Adrian', 'Patryk', 'Maciej', 'Damian', 'Sebastian', 'Marcin'],
+    last: ['Nowak', 'Kowalczyk', 'Wiśniewski', 'Wójcik', 'Kamiński', 'Lewandowicz', 'Zieliński', 'Szymański', 'Woźniak', 'Dąbrowski', 'Kozłowski', 'Jankowski', 'Mazur', 'Kwiatkowski', 'Krawczyk', 'Piotrowski', 'Grabowski', 'Pawłowski', 'Michalski', 'Zając'],
+    townStart: ['Biało', 'Czarno', 'Stare', 'Nowe', 'Dęb', 'Brzez', 'Lip', 'Krasn', 'Wol', 'Złot', 'Gór', 'Zielon'],
+    townEnd: ['wice', 'ów', 'gród', 'any', 'ice', 'sk', 'nik', 'owo', 'ec', 'na Górze', 'ki', 'opol'],
+    clubPatterns: ['KS {T}', 'MKS {T}', 'GKS {T}', 'Górnik {T}', 'Orzeł {T}', 'Polonia {T}', 'Unia {T}', 'Olimpia {T}', 'Stal {T}', 'Sparta {T}'],
+  },
 };
 
 // The hand-written pools above were the only source of people's names before

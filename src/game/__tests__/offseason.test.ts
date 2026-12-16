@@ -125,7 +125,7 @@ describe('the off-season', () => {
     expect(summary.playoffPending).toBeUndefined();
     finishOffseason(s);
     expect(s.playoffs!.settled).toBe(true);
-    const won = s.playoffs!.brackets[0].winner === s.playerClubId;
+    const won = s.playoffs!.brackets.find((b) => b.seeds.includes(s.playerClubId))!.winner === s.playerClubId;
     expect(summary.outcome).toBe(won ? 'promoted' : 'stayed');
     expect(s.trophies.length).toBe(trophies + (won ? 1 : 0));
     expect(summary.playoffNotes.length).toBeGreaterThan(0);

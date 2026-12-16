@@ -97,7 +97,7 @@ function outlook(state: GameState): Outlook {
   const table = computeTable(g);
   const me = state.playerClubId;
   const row = table.find((r) => r.clubId === me)!;
-  const total = 2 * (n - 1);
+  const total = g.fixtures.filter((f) => f.home === me || f.away === me).length;
   const w = Math.min(1, row.played / total);
   const byPower = ranking.indexOf(me) + 1;
   const byTable = table.findIndex((r) => r.clubId === me) + 1;

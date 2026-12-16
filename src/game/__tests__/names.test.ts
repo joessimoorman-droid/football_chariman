@@ -81,6 +81,8 @@ function withoutNames(s: GameState): unknown {
   return copy;
 }
 
+const SMALL_LISTS = new Set(['POR', 'BEL', 'CZE', 'NOR', 'GRE', 'AUT', 'POL']);
+
 describe('name generator', () => {
   it('draws first names and surnames from the nationality', () => {
     const rng = new Rng(1);
@@ -136,8 +138,8 @@ describe('name generator', () => {
       const rng = new Rng(4);
       const names = Array.from({ length: 2000 }, () => generateName(rng, nation));
       const fulls = new Set(names.map(fullNameOf));
-      // Portugal and Belgium have the smallest name lists; in a game, the uniqueness rules spread them further.
-      expect(fulls.size, nation).toBeGreaterThan(nation === 'POR' || nation === 'BEL' ? 1700 : 1900);
+      // Portugal, Belgium and the nations added later have the smallest name lists; in a game, the uniqueness rules spread them further.
+      expect(fulls.size, nation).toBeGreaterThan(SMALL_LISTS.has(nation) ? 1700 : 1900);
       expect(new Set(names.map((n) => n.first)).size, nation).toBeGreaterThan(80);
       expect(new Set(names.map((n) => n.last)).size, nation).toBeGreaterThan(120);
     }

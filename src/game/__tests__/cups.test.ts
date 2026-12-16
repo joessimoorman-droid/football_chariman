@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { beginNextSeason, finishOffseason, migrate, offseasonMatchNow, playMidweek, playOffseasonWeek, playWeek, startSeason } from '../engine';
 import { continentalStepWeek, offseasonOver, offWeek } from '../offseason';
-import { CONTINENTAL_STEPS, continentalMatchNow, continentalRunning, cupMatchThisWeek, playContinentalStep } from '../cups';
-import { NATION_IDS } from '../nations';
+import { CONTINENTAL_STEPS, continentalMatchNow, continentalPlaces, continentalRunning, cupMatchThisWeek, playContinentalStep } from '../cups';
+import { NATIONS, NATION_IDS } from '../nations';
 import { windowOpen } from '../transfers';
 import { createWorld, PRESETS } from '../worldgen';
 import type { GameState, NationId } from '../types';
@@ -69,7 +69,21 @@ describe('domestic cup', () => {
 });
 
 describe('Continental Champions Cup', () => {
-  it('follows the season: top 2 direct, 3rd to 6th qualify, groups and knockouts to a winner', () => {
+  it('places by nation rank: the qualifying round fills exactly the group places the direct entrants leave', () => {
+    const places = continentalPlaces();
+    const direct = NATION_IDS.reduce((a, n) => a + places[n].direct, 0);
+    const qualifying = NATION_IDS.reduce((a, n) => a + places[n].qualifying, 0);
+    expect(direct + qualifying / 2).toBe(32);
+    for (const n of NATION_IDS) expect(places[n].direct).toBeGreaterThanOrEqual(1);
+    // A higher rank never gets fewer places.
+    const byRank = [...NATION_IDS].sort((a, b) => NATIONS[a].rank - NATIONS[b].rank);
+    for (let i = 1; i < byRank.length; i++) {
+      const [hi, lo] = [places[byRank[i - 1]], places[byRank[i]]];
+      expect(hi.direct + hi.qualifying).toBeGreaterThanOrEqual(lo.direct + lo.qualifying);
+    }
+  });
+
+  it('follows the season: places by rank, a seeded qualifying round, groups and knockouts to a winner', () => {
     const state = newGame('ENG', 3);
     expect(state.continental ?? null).toBeNull();
     playSeason(state);
@@ -82,25 +96,29 @@ describe('Continental Champions Cup', () => {
     }
     expect(cc.step).toBe(CONTINENTAL_STEPS);
     expect(cc.winner).toBeDefined();
-    expect(Object.keys(cc.nationOf)).toHaveLength(48);
+    const places = continentalPlaces();
+    const total = NATION_IDS.reduce((a, n) => a + places[n].direct + places[n].qualifying, 0);
+    expect(Object.keys(cc.nationOf)).toHaveLength(total);
+    for (const n of NATION_IDS) {
+      const ids = Object.keys(cc.nationOf).map(Number).filter((c) => cc.nationOf[c] === n);
+      expect(ids.map((c) => cc.finish[c]).sort((a, b) => a - b)).toEqual(Array.from({ length: places[n].direct + places[n].qualifying }, (_, i) => i + 1));
+    }
     const home = Object.keys(cc.nationOf).map(Number).filter((c) => cc.nationOf[c] === 'ENG');
-    expect(home.map((c) => cc.finish[c]).sort()).toEqual([1, 2, 3, 4, 5, 6]);
     for (const c of home) expect(tierOf(state, c)).toBe(1);
 
     const qualifying = cc.knockout[0];
-    expect(qualifying.ties).toHaveLength(16);
+    const direct = NATION_IDS.reduce((a, n) => a + places[n].direct, 0);
+    expect(qualifying.ties).toHaveLength(32 - direct);
     for (const t of qualifying.ties) {
-      const seeded = [cc.finish[t.home], cc.finish[t.away]].sort();
-      expect(seeded[0]).toBeLessThanOrEqual(4);
-      expect(seeded[1]).toBeGreaterThanOrEqual(5);
+      for (const c of [t.home, t.away]) expect(cc.finish[c]).toBeGreaterThan(places[cc.nationOf[c] as NationId].direct);
       expect(cc.nationOf[t.home]).not.toBe(cc.nationOf[t.away]);
     }
     expect(cc.groups).toHaveLength(8);
     const inGroups = cc.groups.flatMap((g) => g.clubIds);
     expect(new Set(inGroups).size).toBe(32);
-    for (const [c, f] of Object.entries(cc.finish)) if (f <= 2) expect(inGroups).toContain(Number(c));
+    for (const [c, f] of Object.entries(cc.finish)) if (f <= places[cc.nationOf[Number(c)] as NationId].direct) expect(inGroups).toContain(Number(c));
     for (const g of cc.groups) expect(new Set(g.clubIds.map((c) => cc.nationOf[c])).size).toBe(4);
-    expect(cc.knockout.map((r) => r.ties.length)).toEqual([16, 8, 4, 2, 1]);
+    expect(cc.knockout.map((r) => r.ties.length)).toEqual([32 - direct, 8, 4, 2, 1]);
     // Foreign clubs never join the leagues.
     for (const id of Object.keys(cc.foreignClubs)) expect(state.clubs[Number(id)]).toBeUndefined();
     beginNextSeason(state);
