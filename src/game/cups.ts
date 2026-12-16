@@ -5,7 +5,7 @@ import { applyMatchToPlayers, prepareSide, simulateMatch, type Side } from './ma
 import { noteStints } from './playerHistory';
 import { leagueWeeks, NATIONS, NATION_IDS } from './nations';
 import { clubName, shortName, townName } from './names';
-import { realBadge, realClubs } from './realClubs';
+import { realClubs } from './realClubs';
 import { worldNames } from './nameRegistry';
 import { createSquad } from './players';
 import { Rng } from './rng';
@@ -827,7 +827,8 @@ function createForeignClub(state: GameState, rng: Rng, cc: ContinentalCup, natio
     shortName: look ? look.short : shortName(name, town),
     town,
     kit,
-    badge: look ? realBadge(look, rng.pick(BADGE_SHAPES), rng.pick(BADGE_ICONS)) : { shape: rng.pick(BADGE_SHAPES), icon: rng.pick(BADGE_ICONS) },
+    awayKit: look ? { ...look.away } : undefined,
+    badge: look ? structuredClone(look.badge) : { shape: rng.pick(BADGE_SHAPES), icon: rng.pick(BADGE_ICONS) },
     reputation: Math.round(Math.max(60, Math.min(98, 80 + (quality - TIER_QUALITY[1]) * 1.5))),
     fanbase,
     fanMood: 60,

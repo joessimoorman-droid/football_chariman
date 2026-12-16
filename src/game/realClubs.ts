@@ -1,4 +1,5 @@
-import type { Badge, BadgePattern, Kit, NationId } from './types';
+import { CREST_SHAPE_BY_ID, GLYPH_EMBLEM } from './emblems';
+import type { Badge, BadgeLayer, BadgePattern, BadgeShape, Kit, KitPattern, NationId } from './types';
 
 // Look-alike clubs: each line stands for a real club of the nation, so a fan
 // recognises it at once. Names are near-real (Manchester Unity, Royal Madrid,
@@ -10,9 +11,10 @@ import type { Badge, BadgePattern, Kit, NationId } from './types';
 // division down, so the big names start in the top flight; clubs beyond the
 // end of a list are made up as before.
 //
-// Line format: Name | Town | main colour | second colour | crest pattern | crest symbol | short name
+// Line format: Name | Town | main colour | second colour | kit design | crest symbol | short name
 // Colours are hex codes or one of the letters in COLOURS. Empty fields take the defaults:
-// pattern plain, a random symbol, and the town (or the name) as the short name.
+// a plain kit, a symbol picked from the name, and the town (or the name) as the short name.
+// LOOKS below gives the best-known clubs their away kit and a closer crest.
 
 const COLOURS: Record<string, string> = {
   R: '#d71920', // red
@@ -33,10 +35,10 @@ export interface RealClub {
   name: string;
   town: string;
   short: string;
+  /** Home kit; its design (stripes, hoops...) is the line's pattern field. */
   kit: Kit;
-  pattern: BadgePattern;
-  /** Crest symbol, or null for a random one. */
-  icon: string | null;
+  away: Kit;
+  badge: Badge;
 }
 
 const LISTS: Record<NationId, string> = {
@@ -672,26 +674,241 @@ Olimpijczycy Grudziądz|Grudziądz|W|#00843d||✦|Grudziądz
 `,
 };
 
+// Closer looks for the best-known clubs: "home | away | crest". Leave a part
+// empty to keep the default. Kits are "main,second[,third][,design]"; crests are
+// "shape,designs,background,design colour,crest colour,rim colour", where designs
+// are emblem ids from emblems.ts joined by "+" (the first is the main one) and
+// "text:ABC" draws letters. Kits follow the clubs' recent home and away colours;
+// crests only echo the real badge (its shape, colours and main figure).
+const LOOKS: Record<string, string> = {
+  // England
+  'Manchester Citizens': '|#1b2a4a,S||circle,ship+star,,Y,S,Y',
+  'Highbury Gunners': '#ef0107,W,,sleeves|#111111,#d4af37|heater,cannon,,#d4af37,#ef0107,#d4af37',
+  'Liverpool Reds': '|W,#c8102e|shield,bird+flame,,Y,#c8102e,Y',
+  'Chelsea Blues': '|W,#034694|circle,lion+star,,Y,#034694,Y',
+  'Manchester Unity': '|W,#da291c|shield,trident+ship,,Y,#da291c,Y',
+  'Tottenham Lilywhites': '|N,W|shield,bird+ball,,N,W,N',
+  'Newcastle Magpies': '|W,K|circle,castle+wave,,W,K,W',
+  'Aston Villans': '#670e36,#95bfe5,,sleeves|W,#670e36|shield,lion+star,,Y,#95bfe5,#670e36',
+  'West Ham Irons': '#7a263a,#1bb1e7,,sleeves|W,#7a263a|shield,hammers+castle,,#7a263a,#1bb1e7,#7a263a',
+  'Everton Toffees': '|W,#003399|shield,tower,,W,#003399,W',
+  'Nottingham Foresters': '|W,#dd0000|circle,tree,,W,#dd0000,W',
+  'Crystal Eagles': '|W,#1b458f|shield,eagle+ball,,#1b458f,W,#c4122e',
+  'Bournemouth Cherries': '|W,R|shield,bird,,K,R,K',
+  'Wolverhampton Wolves': '|K,#fdb913|hexagon,wolf,,K,#fdb913,K',
+  'Brentford Bees': '|N,Y|circle,bee,,K,R,W',
+  'Fulham Cottagers': '|K,W|shield,text:FC,,K,W,K',
+  'Leicester Foxes': '|W,#003090|circle,wolf,,#f58220,#003090,W',
+  'Leeds Unity': '|N,Y|shield,rose,,Y,W,N',
+  'Sunderland Lads': '#eb172b,W,,stripes|N,#eb172b|shield,ship+lion,,K,#eb172b,K',
+  'Ipswich Townies': '|R,W|shield,knight,,W,#0033a0,W',
+  'Southampton Saints': '|N,Y|circle,tree+ball,,W,#d71920,W',
+  'Brighton Albion': '#0057b8,W,,stripes|K,Y|circle,bird,,W,#0057b8,W',
+  // Spain
+  'Royal Madrid': '|K,#febe10|circle,crown+ring,,#febe10,W,#febe10',
+  'CF Barcelona': '|#ffd100,#a50044|ogee,cross+text:CFB,quarters,#ffd100,#a50044,#ffd100',
+  'Madrid Atlético': '|N,#cb3524|shield,tree+bull,stripes,W,#cb3524,N',
+  'Atlético Bilbao': '|N,W|shield,cross+tree,stripes,W,#ee2523,K',
+  'Royal Sociedad': '|R,W|circle,crown+ball,,W,#0067b1,#ffd100',
+  'Villarreal Submarines': '|N,#ffe667|circle,ship,,#ffe667,#005187,#ffe667',
+  'Royal Betis': '|#ffd100,#00954c|circle,crown,stripes,W,#00954c,#ffd100',
+  'Sevilla CF': '|R,W|heater,text:SFC,halves,K,W,R',
+  'Valencia FC': '|K,#f58220|circle,bird,,K,#f58220,K',
+  // Germany
+  'FC Bavaria München': '|W,#dc052d|roundel,diamond+text:FCB,,B,W,#dc052d',
+  'BV Dortmund': '|K,#fde100|roundel,text:BVB,,K,#fde100,K',
+  'Leverkusen 04': '|W,K|roundel,cross,,#e32221,W,K',
+  'Rasensport Leipzig': '|N,R|oval,bull,,R,W,#ffd100',
+  'VfR Stuttgart': '|N,R|heater,knight,band,K,#ffd100,#e32219',
+  'Eintracht Frankfort': '|W,K|circle,eagle,,K,W,K',
+  'Borussia Niederrhein': '|K,#00a651|diamond,text:BN,,K,W,#00a651',
+  'VfB Wolfsburg': '|W,#65b32e|circle,castle,,W,#65b32e,W',
+  'Weser Bremen': '|W,#1d9053|diamond,text:W,,W,#1d9053,W',
+  'Hamburger FC': '|K,W|diamond,diamond,,K,W,K',
+  'St. Pauli Kiez': '|W,#5b3a29|heater,text:STP,,W,#5b3a29,W',
+  'Union Köpenick': '|W,#eb1923|circle,text:U,,W,#eb1923,#ffd100',
+  'Schalke Knappen': '|W,#004d9d|circle,text:S04,,W,#004d9d,W',
+  'FC Cologne': '|W,#ed1c24|shield,bull,,#ed1c24,W,#ed1c24',
+  // Italy
+  'Inter Milano': '|W,#0068a8|roundel,text:IM,ring,#ffd100,#0068a8,K',
+  'AC Milano': '|W,#fb090b|oval,cross,stripes,#fb090b,W,K',
+  'Juvenes Torino': '|#ffd100,K|oval,text:J,stripes,#ffd100,K,W',
+  'AC Napoli': '|W,#12a0d7|circle,text:N,,W,#12a0d7,W',
+  'Dea Bergamo': '|W,#1e71b8|circle,crown,stripes,W,#1e71b8,K',
+  'AC Roma': '|W,#8e1f2f|french,wolf,,#f0bc42,#8e1f2f,#f0bc42',
+  'Latium Roma': '|K,#87d8f7|shield,eagle,,#ffd100,#87d8f7,W',
+  'AC Fiorenza': '|W,#482e92|ogee,fleur,,#d71920,W,#482e92',
+  'Toro Granata': '|W,#8a1e03|oval,bull,,#ffd100,#8a1e03,#ffd100',
+  'AC Parma': '|K,W|shield,cross,,K,W,K',
+  'Bologna AC': '|W,#a21c26|shield,cross,stripes,W,#1a2f48,#a21c26',
+  // France
+  'Paris Germain': '|W,#004170|circle,tower+fleur,,#da291c,#004170,W',
+  'Olympia Marseille': '|#0b1f4b,W|shield,text:OM,,#2faee0,W,#ffd100',
+  'FC Monaco': '|K,#e7172b|shield,crown,halves,#ffd100,W,#e7172b',
+  'Lille Dogues': '|W,#e01e13|shield,text:L,,W,#20325f,#e01e13',
+  'Olympia Lyon': '|N,R|circle,lion,,W,#0b1f4b,#da0812',
+  'Gym Nice': '|W,K|shield,eagle,stripes,#ffd100,#e30613,K',
+  'Racing Artois': '|K,#ffe000|shield,crown,halves,#ffe000,#e30613,#ffe000',
+  'Stade Rennes': '|W,#e13327|circle,text:R,halves,W,K,#e13327',
+  'Girondais Bordeaux': '|W,N|shield,anchor,chevron,W,#002b5c,W',
+  // Netherlands
+  'PVS Eindhoven': '|K,#ed1c24|circle,text:PVS,,#ed1c24,W,#ed1c24',
+  'Ajacieden Amsterdam': '|N,W|circle,knight,,W,#d2122e,#d2122e',
+  'Feijenoord Rotterdam': '|K,#e30613|shield,text:F,halves,W,#e30613,K',
+  'Alkmaar Zaanstreek': '|W,#db0021|square,text:AZ,,W,#db0021,W',
+  'Twente Tukkers': '|W,#e30613|square,knight,,W,#e30613,W',
+  // Portugal
+  'Benfiquista Lisboa': '|K,#e30613|circle,eagle+wheel,,#ffd100,#e30613,#ffd100',
+  'Porto Dragões': '|#f58220,#003893|shield,crown+ball,,#ffd100,#003893,W',
+  'Sporting Lisboa': '|K,#00843d|shield,lion,,#ffd100,#00843d,W',
+  'Braga Arsenalistas': '|W,#e30613|shield,tower,,#ffd100,#e30613,#ffd100',
+  'Conquistadores Guimarães': '|K,W|shield,castle,,K,W,K',
+  'Boa Vista Porto': '|W,K|shield,cross,quarters,W,K,W',
+  // Belgium
+  'Club Bruges': '|W,#0055a4|circle,lion,,#ffd100,#0055a4,K',
+  'Sporting Anderlecht': '|W,#4f2683|french,text:RSCA,,#4f2683,W,#4f2683',
+  'Unie Sint-Gillis': '|B,#ffd100|circle,text:USG,,#0055a4,#ffd100,#0055a4',
+  'Racing Genk': '|W,#0055a4|square,text:G,,W,#0055a4,W',
+  'Standaard Luik': '|W,#e30613|heater,text:S,,W,#e30613,W',
+  // Czechia
+  'Spartan Praha': '|W,#7a1e2b|circle,text:SP,,#7a1e2b,W,#7a1e2b',
+  'Slavie Praha': '|R,W|circle,star,halves,#e30613,W,#e30613',
+  'Victoria Pilsen': '|W,#003da5|circle,text:VP,halves,W,#003da5,#e30613',
+  // Turkey
+  'Galata İstanbul': '|W,#a90432|circle,text:GS,halves,#fdb912,#a90432,#fdb912',
+  'Fener Kadıköy': '|N,#ffed00|circle,flame,stripes,#ffed00,#002d72,#ffed00',
+  'Kara Kartal İstanbul': '|W,K|square,eagle,halves,W,K,W',
+  'Trabzon Fırtına': '|#5bc2e7,#8b1e3f|circle,wave,stripes,#5bc2e7,#8b1e3f,#5bc2e7',
+  // Norway, Greece, Austria
+  'Glimt Bodø': '|W,K|square,sun,,K,#ffe500,K',
+  'Rosenberg Trondheim': '|K,W|circle,rose,,K,W,K',
+  'Olympikos Piraeus': '|W,#e30613|shield,text:O,,#e30613,W,#e30613',
+  'Panathinaios': '|W,#00843d|circle,clover,,W,#00843d,W',
+  'Dikefalos Athina': '|K,#ffd100|shield,eagle,,K,#ffd100,K',
+  'POAK Thessaloniki': '|W,K|circle,eagle,,K,W,K',
+  'Salzburg Bullen': '|N,R|circle,bull,,R,W,#ffd100',
+  'Storm Graz': '|K,W|circle,wolf,,K,W,K',
+  'Rapide Wien': '|W,#00843d|circle,text:RW,,W,#00843d,W',
+  'Veilchen Wien': '|W,#5b2b83|circle,text:FAK,,W,#5b2b83,W',
+  // Scotland
+  'Glasgow Celts': '|K,#ffd100|circle,clover+ring,,#018749,W,#018749',
+  'Glasgow Gers': '|W,#1b458f|square,lion,,#d71920,W,#1b458f',
+  'Heart of Edinburgh': '|W,#7a1e2b|circle,heart,,#7a1e2b,W,#7a1e2b',
+  'Hibees Edinburgh': '|W,#00843d|circle,castle+ship,,W,#00843d,W',
+  'Aberdeen Dons': '|W,#e30613|circle,castle,,W,#e30613,W',
+  // Poland
+  'Legion Warszawa': '|K,#00843d|shield,text:L,,W,#00843d,W',
+  'Lechici Poznań': '|W,#003da5|shield,text:KKS,,W,#003da5,W',
+  'Krakovia': '|W,#e30613|circle,text:C,stripes,#e30613,W,#e30613',
+  'Wiślacy Kraków': '|W,#e30613|shield,star,,W,#e30613,W',
+};
+
+const NATION_SHAPES: Record<NationId, BadgeShape[]> = {
+  ENG: ['shield', 'heater', 'circle', 'shield', 'pennant'],
+  ESP: ['heater', 'french', 'circle', 'ogee', 'shield'],
+  GER: ['roundel', 'circle', 'diamond', 'heater', 'roundel'],
+  ITA: ['shield', 'oval', 'circle', 'french', 'heater'],
+  FRA: ['shield', 'circle', 'heater', 'french', 'square'],
+  NED: ['circle', 'shield', 'square', 'heater', 'roundel'],
+  POR: ['shield', 'circle', 'heater', 'french', 'shield'],
+  BEL: ['circle', 'heater', 'shield', 'square', 'french'],
+  CZE: ['circle', 'shield', 'heater', 'roundel', 'diamond'],
+  TUR: ['circle', 'shield', 'roundel', 'square', 'circle'],
+  NOR: ['shield', 'circle', 'heater', 'roundel', 'square'],
+  GRE: ['circle', 'shield', 'roundel', 'heater', 'oval'],
+  AUT: ['circle', 'shield', 'roundel', 'heater', 'diamond'],
+  SCO: ['circle', 'shield', 'heater', 'roundel', 'pennant'],
+  POL: ['shield', 'circle', 'heater', 'roundel', 'diamond'],
+};
+
+const GENERIC_EMBLEMS = ['ball', 'star', 'tower', 'castle', 'crown', 'tree', 'eagle', 'lion', 'bird', 'wheel', 'knight', 'cross', 'anchor', 'wolf', 'bull', 'sun', 'star6'];
+
 function colour(v: string): string {
   return COLOURS[v] ?? v.toLowerCase();
 }
 
+function hash(text: string): number {
+  let h = 2166136261;
+  for (const ch of text) {
+    h ^= ch.codePointAt(0)!;
+    h = Math.imul(h, 16777619);
+  }
+  return h >>> 0;
+}
+
+const KIT_DESIGNS: KitPattern[] = ['plain', 'sleeves', 'stripes', 'pinstripes', 'hoops', 'halves', 'quarters', 'sash', 'band', 'chevron', 'tricolour'];
 const PATTERNS: BadgePattern[] = ['plain', 'stripes', 'hoops', 'halves', 'sash', 'quarters', 'cross', 'band', 'chevron'];
 
-function parse(text: string): RealClub[] {
+function kitFrom(spec: string, fallback: Kit): Kit {
+  if (!spec) return fallback;
+  const [p, s, t, design] = spec.split(',').map((f) => f.trim());
+  const kit: Kit = { primary: colour(p), secondary: colour(s), pattern: KIT_DESIGNS.includes(design as KitPattern) ? (design as KitPattern) : 'plain' };
+  if (t) kit.tertiary = colour(t);
+  return kit;
+}
+
+function isLight(hex: string): boolean {
+  const h = hex.replace('#', '');
+  const [r, g, b] = [0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16));
+  return 0.299 * r + 0.587 * g + 0.114 * b > 170;
+}
+
+/** A change kit for clubs without a known one: white with the home colour, or the second colour for clubs that play in white. */
+function defaultAway(home: Kit): Kit {
+  return isLight(home.primary) ? { primary: home.secondary, secondary: '#ffffff', pattern: 'plain' } : { primary: '#ffffff', secondary: home.primary, pattern: 'plain' };
+}
+
+function crestFrom(spec: string, name: string, nation: NationId, home: Kit, icon: string | null): Badge {
+  const [shape, designs, background, design, fill, rim] = (spec || '').split(',').map((f) => f.trim());
+  const h = hash(name);
+  const shapes = NATION_SHAPES[nation];
+  const crestShape = (CREST_SHAPE_BY_ID[shape]?.id ?? shapes[h % shapes.length]) as BadgeShape;
+  const kitPattern = home.pattern ?? 'plain';
+  const pattern = PATTERNS.includes(background as BadgePattern)
+    ? (background as BadgePattern)
+    : !background
+      ? PATTERNS.includes(kitPattern as BadgePattern) && !spec ? (kitPattern as BadgePattern) : 'plain'
+      : 'plain';
+  const badgeFill = fill ? colour(fill) : home.primary;
+  const badgeRim = rim ? colour(rim) : home.secondary;
+  const designColour = design ? colour(design) : badgeRim;
+  const ids = (designs || (icon && GLYPH_EMBLEM[icon]) || GENERIC_EMBLEMS[(h >>> 8) % GENERIC_EMBLEMS.length]).split('+');
+  const cy = CREST_SHAPE_BY_ID[crestShape].cy;
+  const layer = (id: string, x: number, y: number, size: number, colourOf = designColour): BadgeLayer =>
+    id.startsWith('text:') ? { emblem: 'text', text: id.slice(5), colour: colourOf, x, y, size } : { emblem: id, colour: colourOf, x, y, size };
+  const layers: BadgeLayer[] = [];
+  const patterned = pattern !== 'plain';
+  if (patterned) {
+    layers.push({ emblem: 'circle', colour: badgeFill, x: 50, y: cy, size: 1 });
+    layers.push({ emblem: 'ring', colour: badgeRim, x: 50, y: cy, size: 1 });
+  }
+  const main = patterned ? 0.62 : 0.95;
+  if (ids.length > 1) {
+    layers.push(layer(ids[0], 50, cy + 6, main * 0.85));
+    layers.push(layer(ids[1], 50, cy - 24, main * 0.4));
+  } else {
+    layers.push(layer(ids[0], 50, cy, main));
+  }
+  return { shape: crestShape, icon: '', pattern, fill: badgeFill, patternColour: badgeRim, rim: badgeRim, layers };
+}
+
+function parse(text: string, nation: NationId): RealClub[] {
   return text
     .trim()
     .split('\n')
     .map((line) => {
       const [name, town, primary, secondary, pattern, icon, short] = line.split('|').map((f) => f.trim());
+      const [homeSpec = '', awaySpec = '', crestSpec = ''] = (LOOKS[name] ?? '').split('|');
+      const design = KIT_DESIGNS.includes(pattern as KitPattern) ? (pattern as KitPattern) : 'plain';
+      const kit = kitFrom(homeSpec, { primary: colour(primary), secondary: colour(secondary), pattern: design });
+      const glyph = icon && icon !== '✦' ? icon : null;
       return {
         name,
         town,
         short: short || (town.length <= 14 ? town : name.slice(0, 14)),
-        kit: { primary: colour(primary), secondary: colour(secondary) },
-        pattern: PATTERNS.includes(pattern as BadgePattern) ? (pattern as BadgePattern) : 'plain',
-        // A plain star on every small club would look samey: leave those to chance.
-        icon: icon && icon !== '✦' ? icon : null,
+        kit,
+        away: kitFrom(awaySpec, defaultAway(kit)),
+        badge: crestFrom(crestSpec, name, nation, kit, glyph),
       };
     });
 }
@@ -700,10 +917,6 @@ const cache: Partial<Record<NationId, RealClub[]>> = {};
 
 /** The nation's look-alike clubs, biggest first. */
 export function realClubs(nation: NationId): RealClub[] {
-  return (cache[nation] ??= parse(LISTS[nation] ?? ''));
+  return (cache[nation] ??= parse(LISTS[nation] ?? '', nation));
 }
 
-/** The look-alike crest: the club's pattern and symbol (a random one where it has none) on the given shape. */
-export function realBadge(club: RealClub, shape: Badge['shape'], randomIcon: string): Badge {
-  return { shape, icon: club.icon ?? randomIcon, pattern: club.pattern };
-}

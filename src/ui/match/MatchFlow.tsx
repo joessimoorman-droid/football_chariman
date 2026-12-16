@@ -7,6 +7,8 @@ import type { GameState, LineupEntry, MatchEvent, MatchResult, Player, StrengthB
 import { Avatar, Badge, MatchRatingPill, RatingPill, textOn } from '../common';
 import { ResultsList } from './ResultsList';
 import { playingClubId } from '../../game/loanOut';
+import { matchKits } from '../../game/worldgen';
+import { Jersey } from '../Jersey';
 
 type Stage = 'pre' | 'live' | 'post' | 'others';
 
@@ -135,18 +137,25 @@ export function MatchFlow({
 function Scoreboard({ g, homeId, awayId, homeGoals, awayGoals, label }: { g: GameState; homeId: number; awayId: number; homeGoals?: number; awayGoals?: number; label: string }) {
   const h = anyClub(g, homeId);
   const a = anyClub(g, awayId);
+  const [hk, ak] = matchKits(h, a);
   return (
     <div className="scoreboard">
-      <div className="sb-team" style={{ background: h.kit.primary, color: textOn(h.kit.primary) }}>
-        <Badge badge={h.badge} kit={h.kit} size={48} />
+      <div className="sb-team" style={{ background: hk.primary, color: textOn(hk.primary) }}>
+        <div className="row" style={{ gap: 4, alignItems: 'center' }}>
+          <Badge badge={h.badge} kit={h.kit} size={48} />
+          <Jersey kit={hk} size={36} title={`${h.shortName} kit`} />
+        </div>
         <div className="sb-name">{h.shortName}</div>
       </div>
       <div className="sb-mid">
         <div className="sb-score">{homeGoals === undefined ? 'v' : `${homeGoals} - ${awayGoals}`}</div>
         <div className="sb-label">{label}</div>
       </div>
-      <div className="sb-team" style={{ background: a.kit.primary, color: textOn(a.kit.primary) }}>
-        <Badge badge={a.badge} kit={a.kit} size={48} />
+      <div className="sb-team" style={{ background: ak.primary, color: textOn(ak.primary) }}>
+        <div className="row" style={{ gap: 4, alignItems: 'center' }}>
+          <Jersey kit={ak} size={36} title={`${a.shortName} kit`} />
+          <Badge badge={a.badge} kit={a.kit} size={48} />
+        </div>
         <div className="sb-name">{a.shortName}</div>
       </div>
     </div>

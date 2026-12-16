@@ -13,6 +13,8 @@ import { PlayerTable, type Column } from '../table/PlayerTable';
 import { ageCol, bandCache, BandPill, nameCol, ovrCol, posCol } from '../table/columns';
 import { backPage, closePages, openPlayer, usePages } from './pages';
 import { ClubLink, PlayerHistory } from './PlayerHistory';
+import { awayKitOf } from '../../game/worldgen';
+import { Jersey } from '../Jersey';
 
 const GREY_KIT = { primary: '#64748b', secondary: '#e2e8f0' };
 
@@ -101,6 +103,8 @@ function ClubPage({ g, id }: { g: GameState; id: number }) {
     <>
       <div className="club-page-head">
         <Badge badge={club.badge} kit={club.kit} size={64} />
+        <Jersey kit={club.kit} size={44} title="Home kit" />
+        <Jersey kit={awayKitOf(club)} size={44} title="Away kit" />
         <div className="stack-tight">
           <div className="muted small">
             {club.town}

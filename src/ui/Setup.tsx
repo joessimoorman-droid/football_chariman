@@ -4,13 +4,15 @@ import { clubName, townName } from '../game/names';
 import { fullNameOf, generateName } from '../game/personNames';
 import { NATIONS, NATION_IDS } from '../game/nations';
 import { Rng } from '../game/rng';
-import type { Badge as BadgeT, Difficulty, NationId, SetupSliders } from '../game/types';
+import type { Badge as BadgeT, Difficulty, Kit, NationId, SetupSliders } from '../game/types';
 import {
-  BADGE_ICONS, BADGE_PATTERNS, BADGE_SHAPES, fitToBudget, KIT_COLOURS, PRESETS, randomSliders, SLIDER_LABELS, sliderMaxFor, sliderTotal, type NewGameOptions,
+  fitToBudget, KIT_COLOURS, PRESETS, randomSliders, SLIDER_LABELS, sliderMaxFor, sliderTotal, type NewGameOptions,
 } from '../game/worldgen';
 import { firstStart, hardOpen, nationOpen, picksLeft } from '../game/profile';
+import { CrestEditor, KitEditor } from './ClubDesigner';
 import { Badge, Sheet, textOn } from './common';
 import { Flag } from './Flag';
+import { Jersey } from './Jersey';
 import { currentProfile, unlock, useProfile } from './profileStore';
 import { Stars } from './Stars';
 import { NationMark } from './Unlocks';
@@ -40,16 +42,16 @@ export function Setup({ slot, onCancel, onStart }: { slot: number; onCancel: () 
   const hard = hardOpen(profile, nation);
   const [town, setTown] = useState('');
   const [name, setName] = useState('');
-  const [primary, setPrimary] = useState(KIT_COLOURS[0]);
-  const [secondary, setSecondary] = useState(KIT_COLOURS[9]);
-  const [badge, setBadge] = useState<BadgeT>({ shape: 'shield', icon: '★' });
+  const [kit, setKit] = useState<Kit>({ primary: KIT_COLOURS[0], secondary: KIT_COLOURS[9], pattern: 'plain' });
+  const [awayKit, setAwayKit] = useState<Kit>({ primary: KIT_COLOURS[9], secondary: KIT_COLOURS[0], pattern: 'plain' });
+  const [badge, setBadge] = useState<BadgeT>({ shape: 'shield', icon: '', layers: [{ emblem: 'star', colour: KIT_COLOURS[9], x: 50, y: 47, size: 1 }] });
+  const { primary, secondary } = kit;
   const [chairman, setChairman] = useState('');
   const [difficulty, setDifficulty] = useState<Difficulty>('Normal');
   const [sliders, setSliders] = useState<SetupSliders>(fitToBudget(PRESETS.Balanced, 'Normal'));
 
   const budget = SETUP.budget[difficulty];
   const left = budget - sliderTotal(sliders);
-  const kit = { primary, secondary };
 
   const randomClub = (n: NationId = nation) => {
     const t = townName(rng, n);
@@ -87,6 +89,7 @@ export function Setup({ slot, onCancel, onStart }: { slot: number; onCancel: () 
         clubName: name.trim(),
         town: town || name.trim(),
         kit,
+        awayKit,
         badge,
         chairmanName: chairman.trim(),
         difficulty,
@@ -180,6 +183,8 @@ export function Setup({ slot, onCancel, onStart }: { slot: number; onCancel: () 
           <h2>Your club</h2>
           <div className="club-preview" style={{ background: primary, color: textOn(primary), borderColor: secondary }}>
             <Badge badge={badge} kit={kit} size={64} />
+            <Jersey kit={kit} size={52} title="Home kit" />
+            <Jersey kit={awayKit} size={52} title="Away kit" />
             <div>
               <div className="club-preview-name">{name || 'Your club'}</div>
               <div className="club-preview-sub">{NATIONS[nation].tiers[4].name}</div>
@@ -194,52 +199,9 @@ export function Setup({ slot, onCancel, onStart }: { slot: number; onCancel: () 
               </button>
             </div>
           </label>
-          <div className="field">
-            <span>Main kit colour</span>
-            <div className="swatches">
-              {KIT_COLOURS.map((c) => (
-                <button key={c} className={`swatch ${primary === c ? 'on' : ''}`} style={{ background: c }} onClick={() => setPrimary(c)} aria-label={`Main colour ${c}`} />
-              ))}
-            </div>
-          </div>
-          <div className="field">
-            <span>Second kit colour</span>
-            <div className="swatches">
-              {KIT_COLOURS.map((c) => (
-                <button key={c} className={`swatch ${secondary === c ? 'on' : ''}`} style={{ background: c }} onClick={() => setSecondary(c)} aria-label={`Second colour ${c}`} />
-              ))}
-            </div>
-          </div>
-          <div className="field">
-            <span>Badge shape</span>
-            <div className="row wrap">
-              {BADGE_SHAPES.map((s) => (
-                <button key={s} className={`choice small ${badge.shape === s ? 'selected' : ''}`} onClick={() => setBadge({ ...badge, shape: s })}>
-                  <Badge badge={{ ...badge, shape: s }} kit={kit} size={36} />
-                </button>
-              ))}
-            </div>
-          </div>
-          <div className="field">
-            <span>Badge pattern</span>
-            <div className="row wrap">
-              {BADGE_PATTERNS.map((pt) => (
-                <button key={pt} className={`choice small ${(badge.pattern ?? 'plain') === pt ? 'selected' : ''}`} onClick={() => setBadge({ ...badge, pattern: pt })} aria-label={`Pattern ${pt}`}>
-                  <Badge badge={{ ...badge, pattern: pt }} kit={kit} size={36} />
-                </button>
-              ))}
-            </div>
-          </div>
-          <div className="field">
-            <span>Badge icon</span>
-            <div className="row wrap">
-              {BADGE_ICONS.map((i) => (
-                <button key={i} className={`choice small ${badge.icon === i ? 'selected' : ''}`} onClick={() => setBadge({ ...badge, icon: i })}>
-                  <span style={{ fontSize: 22 }}>{i}</span>
-                </button>
-              ))}
-            </div>
-          </div>
+          <KitEditor title="Home kit" kit={kit} onChange={setKit} />
+          <KitEditor title="Away kit" kit={awayKit} onChange={setAwayKit} />
+          <CrestEditor badge={badge} kit={kit} onChange={setBadge} />
         </div>
       )}
 

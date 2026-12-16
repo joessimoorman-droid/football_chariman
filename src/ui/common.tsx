@@ -1,5 +1,6 @@
 import { useEffect, useId, type CSSProperties, type ReactNode } from 'react';
-import type { Badge as BadgeT, BadgePattern, Kit } from '../game/types';
+import { CREST_SHAPE_BY_ID, crestLayers, EMBLEM_BY_ID } from '../game/emblems';
+import type { Badge as BadgeT, BadgeLayer, BadgePattern, Kit } from '../game/types';
 
 /** Black or white, whichever reads better on the colour. */
 export function textOn(hex: string): string {
@@ -11,13 +12,6 @@ export function textOn(hex: string): string {
   const L = 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
   return L > 0.4 ? '#111111' : '#ffffff';
 }
-
-const SHAPE_PATHS: Record<BadgeT['shape'], string> = {
-  shield: 'M10 10 H90 V48 C90 74 70 88 50 96 C30 88 10 74 10 48 Z',
-  circle: 'M50 6 A44 44 0 1 1 49.99 6 Z',
-  diamond: 'M50 4 L96 50 L50 96 L4 50 Z',
-  square: 'M22 8 H78 Q92 8 92 22 V78 Q92 92 78 92 H22 Q8 92 8 78 V22 Q8 8 22 8 Z',
-};
 
 /** The second-colour shapes a crest pattern paints over the main colour (clipped to the badge). */
 function patternMarks(pattern: BadgePattern | undefined, fill: string): ReactNode {
@@ -53,35 +47,57 @@ function patternMarks(pattern: BadgePattern | undefined, fill: string): ReactNod
   }
 }
 
+/** One crest design, centred on (x, y); size 1 spans a little over half the crest. */
+export function EmblemMark({ layer }: { layer: BadgeLayer }) {
+  const e = EMBLEM_BY_ID[layer.emblem];
+  const rot = layer.rotate ? ` rotate(${layer.rotate})` : '';
+  if (!e || e.id === 'text') {
+    const text = (layer.text ?? '').slice(0, 4);
+    return (
+      <text
+        x={0}
+        y={0}
+        transform={`translate(${layer.x} ${layer.y})${rot}`}
+        textAnchor="middle"
+        dominantBaseline="central"
+        fontSize={(46 * layer.size) / Math.max(1, text.length * 0.6)}
+        fontWeight={800}
+        fill={layer.colour}
+        style={{ fontFamily: 'Georgia, \'Times New Roman\', serif' }}
+      >
+        {text}
+      </text>
+    );
+  }
+  const scale = 0.55 * layer.size;
+  return <path d={e.d} fill={layer.colour} fillRule="evenodd" transform={`translate(${layer.x} ${layer.y})${rot} scale(${scale}) translate(-50 -50)`} />;
+}
+
 export function Badge({ badge, kit, size = 44 }: { badge: BadgeT; kit: Kit; size?: number }) {
   const clip = `badge${useId().replace(/[^a-zA-Z0-9_-]/g, '')}`;
-  const d = SHAPE_PATHS[badge.shape] ?? SHAPE_PATHS.shield;
+  const shape = CREST_SHAPE_BY_ID[badge.shape] ?? CREST_SHAPE_BY_ID.shield;
+  const fill = badge.fill ?? kit.primary;
+  const patternColour = badge.patternColour ?? kit.secondary;
+  const rim = badge.rim ?? kit.secondary;
   const patterned = !!badge.pattern && badge.pattern !== 'plain';
-  const cy = badge.shape === 'shield' ? 48 : 50;
-  // A text-style variation selector keeps glyphs such as ⚓ from turning into coloured emoji.
-  const icon = `${badge.icon}\uFE0E`;
+  // An old single-icon crest with a pattern gets a roundel behind the icon, so the icon reads on stripes.
+  const roundel = patterned && !badge.layers?.length && !!badge.icon;
   return (
     <svg width={size} height={size} viewBox="0 0 100 100" aria-hidden="true" style={{ flexShrink: 0 }}>
       <defs>
         <clipPath id={clip}>
-          <path d={d} />
+          <path d={shape.d} />
         </clipPath>
       </defs>
-      <path d={d} fill={kit.primary} />
-      <g clipPath={`url(#${clip})`}>{patternMarks(badge.pattern, kit.secondary)}</g>
-      <path d={d} fill="none" stroke={kit.secondary} strokeWidth={8} strokeLinejoin="round" />
-      {patterned && <circle cx={50} cy={cy} r={23} fill={kit.primary} stroke={kit.secondary} strokeWidth={4} />}
-      <text
-        x={50}
-        y={cy + (patterned ? 2 : badge.shape === 'shield' ? 10 : 12)}
-        textAnchor="middle"
-        dominantBaseline="middle"
-        fontSize={patterned ? 28 : 44}
-        fill={kit.secondary}
-        fontWeight={700}
-      >
-        {icon}
-      </text>
+      <path d={shape.d} fill={fill} />
+      <g clipPath={`url(#${clip})`}>
+        {patternMarks(badge.pattern, patternColour)}
+        {roundel && <circle cx={50} cy={shape.cy} r={23} fill={fill} stroke={rim} strokeWidth={4} />}
+        {crestLayers(badge, rim).map((l, i) => (
+          <EmblemMark key={i} layer={l} />
+        ))}
+      </g>
+      <path d={shape.d} fill="none" stroke={rim} strokeWidth={7} strokeLinejoin="round" />
     </svg>
   );
 }

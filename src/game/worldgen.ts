@@ -5,7 +5,7 @@ import { TYPICAL_FANBASE } from './finance';
 import { NATIONS, groupLabel, nationStars } from './nations';
 import { shortName, uniqueClubName } from './names';
 import { NAMES_VERSION } from './nameMigration';
-import { realBadge, realClubs, type RealClub } from './realClubs';
+import { realClubs, type RealClub } from './realClubs';
 import { worldNames } from './nameRegistry';
 import { fullNameOf, generateName } from './personNames';
 import { createSquad } from './players';
@@ -21,9 +21,10 @@ import type {
 export const KIT_COLOURS = [
   '#d62828', '#f77f00', '#fcbf49', '#2a9d8f', '#1d3557', '#457b9d', '#6a4c93', '#2b9348',
   '#111111', '#ffffff', '#e5383b', '#0077b6', '#ffd60a', '#8d0801', '#9b5de5', '#00b4d8',
+  '#7a1e2b', '#6cabdd', '#0b1f4b', '#d4af37', '#8c8c8c', '#f5b5c8', '#00573f', '#5bc2e7',
 ];
 
-export const BADGE_SHAPES: Badge['shape'][] = ['shield', 'circle', 'diamond', 'square'];
+export const BADGE_SHAPES: Badge['shape'][] = ['shield', 'circle', 'diamond', 'square', 'heater', 'roundel', 'french', 'oval', 'pennant'];
 export const BADGE_PATTERNS: NonNullable<Badge['pattern']>[] = ['plain', 'stripes', 'hoops', 'halves', 'sash', 'quarters', 'cross', 'band', 'chevron'];
 export const BADGE_ICONS = ['★', '♜', '⚑', '✦', '♞', '⚓', '☀', '♛', '⬢', '✚', '⚡', '❖', '⚒', '⚔', '⚜', '♣', '♥', '☾', '♆', '⚙', '❀'];
 
@@ -104,6 +105,8 @@ export interface NewGameOptions {
   clubName: string;
   town: string;
   kit: Kit;
+  /** Saves and tests from before away kits leave it out; one is made from the home kit. */
+  awayKit?: Kit;
   badge: Badge;
   chairmanName: string;
   difficulty: Difficulty;
@@ -131,11 +134,37 @@ export function createManager(rng: Rng, id: number, nation: NationId, quality: n
   };
 }
 
+/** The club's away kit, or one made from its home colours for clubs that have none. */
+export function awayKitOf(club: Pick<Club, 'kit' | 'awayKit'>): Kit {
+  return club.awayKit ?? { primary: club.kit.secondary, secondary: club.kit.primary, pattern: 'plain' };
+}
+
+/** Most made-up clubs play in plain shirts; some get stripes, hoops or another design. */
+const RANDOM_KIT_DESIGNS: Kit['pattern'][] = ['plain', 'plain', 'plain', 'plain', 'plain', 'stripes', 'hoops', 'halves', 'sleeves', 'sash', 'band', 'pinstripes'];
+
+function rgb(hex: string): [number, number, number] {
+  const h = hex.replace('#', '');
+  return [0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16)) as [number, number, number];
+}
+
+function kitsClash(a: Kit, b: Kit): boolean {
+  const [r1, g1, b1] = rgb(a.primary);
+  const [r2, g2, b2] = rgb(b.primary);
+  return Math.hypot(r1 - r2, g1 - g2, b1 - b2) < 120;
+}
+
+/** What each side wears: the visitors change to their away kit when the shirts would clash. */
+export function matchKits(home: Pick<Club, 'kit' | 'awayKit'>, away: Pick<Club, 'kit' | 'awayKit'>): [Kit, Kit] {
+  if (!kitsClash(home.kit, away.kit)) return [home.kit, away.kit];
+  const change = awayKitOf(away);
+  return [home.kit, kitsClash(home.kit, change) ? { ...change, primary: kitsClash(home.kit, { primary: '#ffffff', secondary: '' }) ? '#111111' : '#ffffff' } : change];
+}
+
 function randomKit(rng: Rng): Kit {
   const primary = rng.pick(KIT_COLOURS);
   let secondary = rng.pick(KIT_COLOURS);
   while (secondary === primary) secondary = rng.pick(KIT_COLOURS);
-  return { primary, secondary };
+  return { primary, secondary, pattern: rng.pick(RANDOM_KIT_DESIGNS) };
 }
 
 export function emptyFinances(balance: number, ticketPrice: number): Club['finances'] {
@@ -197,10 +226,11 @@ export function createWorld(opts: NewGameOptions): GameState {
           shortName: look ? look.club.short : shortName(named.name, named.town),
           town: named.town,
           kit: isPlayer ? opts.kit : look ? { ...look.club.kit } : randomKit(rng),
+          awayKit: isPlayer ? opts.awayKit : look ? { ...look.club.away } : undefined,
           badge: isPlayer
             ? opts.badge
             : look
-              ? realBadge(look.club, rng.pick(BADGE_SHAPES), rng.pick(BADGE_ICONS))
+              ? structuredClone(look.club.badge)
               : { shape: rng.pick(BADGE_SHAPES), icon: rng.pick(BADGE_ICONS) },
           reputation,
           fanbase,
