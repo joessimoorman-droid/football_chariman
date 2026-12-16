@@ -1,26 +1,16 @@
 import { useState } from 'react';
 import { CREST_SHAPES, CREST_SHAPE_BY_ID, EMBLEMS, EMBLEM_BY_ID } from '../game/emblems';
 import type { Badge as BadgeT, BadgeLayer, Kit } from '../game/types';
-import { BADGE_PATTERNS, KIT_COLOURS } from '../game/worldgen';
+import { BADGE_PATTERNS } from '../game/worldgen';
+import { ColourPicker } from './ColourWheel';
 import { Badge, EmblemMark } from './common';
 import { KIT_PATTERNS, usesTertiary } from '../game/kits';
 import { Jersey } from './Jersey';
 
 const MAX_LAYERS = 6;
 
-function Swatches({ value, onPick, label, extra = [] }: { value: string | undefined; onPick: (c: string) => void; label: string; extra?: string[] }) {
-  const colours = [...new Set([...extra, ...KIT_COLOURS])];
-  return (
-    <div className="swatches">
-      {colours.map((c) => (
-        <button key={c} className={`swatch ${value === c ? 'on' : ''}`} style={{ background: c }} onClick={() => onPick(c)} aria-label={`${label} ${c}`} />
-      ))}
-    </div>
-  );
-}
-
 /** Home or away kit: a design, then its colours (the third only for designs that use one). */
-export function KitEditor({ title, kit, onChange }: { title: string; kit: Kit; onChange: (k: Kit) => void }) {
+export function KitEditor({ title, kit, onChange, quick = [] }: { title: string; kit: Kit; onChange: (k: Kit) => void; quick?: string[] }) {
   const three = usesTertiary(kit.pattern);
   return (
     <div className="field kit-editor">
@@ -41,16 +31,9 @@ export function KitEditor({ title, kit, onChange }: { title: string; kit: Kit; o
           ))}
         </div>
       </div>
-      <small className="muted">Main colour</small>
-      <Swatches label="Main colour" value={kit.primary} onPick={(c) => onChange({ ...kit, primary: c })} />
-      <small className="muted">Second colour</small>
-      <Swatches label="Second colour" value={kit.secondary} onPick={(c) => onChange({ ...kit, secondary: c })} />
-      {three && (
-        <>
-          <small className="muted">Third colour</small>
-          <Swatches label="Third colour" value={kit.tertiary} onPick={(c) => onChange({ ...kit, tertiary: c })} />
-        </>
-      )}
+      <ColourPicker label="Main colour" quick={quick} value={kit.primary} onPick={(c) => onChange({ ...kit, primary: c })} />
+      <ColourPicker label="Second colour" quick={quick} value={kit.secondary} onPick={(c) => onChange({ ...kit, secondary: c })} />
+      {three && <ColourPicker label="Third colour" quick={quick} value={kit.tertiary} onPick={(c) => onChange({ ...kit, tertiary: c })} />}
     </div>
   );
 }
@@ -69,7 +52,7 @@ export function CrestEditor({ badge, kit, onChange }: { badge: BadgeT; kit: Kit;
   const layers = badge.layers ?? [];
   const [sel, setSel] = useState(0);
   const current = layers[sel] as BadgeLayer | undefined;
-  const colours = [kit.primary, kit.secondary, ...(kit.tertiary ? [kit.tertiary] : []), '#ffffff', '#111111', '#ffd100'];
+  const colours = [kit.primary, kit.secondary, ...(kit.tertiary ? [kit.tertiary] : []), '#ffd100'];
   const setLayers = (next: BadgeLayer[], select = sel) => {
     onChange({ ...badge, layers: next });
     setSel(Math.max(0, Math.min(select, next.length - 1)));
@@ -108,10 +91,8 @@ export function CrestEditor({ badge, kit, onChange }: { badge: BadgeT; kit: Kit;
             </button>
           ))}
         </div>
-        <small className="muted">Crest colour</small>
-        <Swatches label="Crest colour" extra={colours} value={badge.fill ?? kit.primary} onPick={(c) => onChange({ ...badge, fill: c })} />
-        <small className="muted">Pattern and rim colour</small>
-        <Swatches label="Pattern colour" extra={colours} value={badge.patternColour ?? kit.secondary} onPick={(c) => onChange({ ...badge, patternColour: c, rim: c })} />
+        <ColourPicker label="Crest colour" quick={colours} value={badge.fill ?? kit.primary} onPick={(c) => onChange({ ...badge, fill: c })} />
+        <ColourPicker label="Pattern and rim colour" quick={colours} value={badge.patternColour ?? kit.secondary} onPick={(c) => onChange({ ...badge, patternColour: c, rim: c })} />
       </div>
 
       <div className="field">
@@ -145,7 +126,7 @@ export function CrestEditor({ badge, kit, onChange }: { badge: BadgeT; kit: Kit;
             {current.emblem === 'text' && (
               <input value={current.text ?? ''} maxLength={4} onChange={(e) => update({ text: e.target.value.toUpperCase() })} placeholder="Letters" aria-label="Letters" />
             )}
-            <Swatches label="Design colour" extra={colours} value={current.colour} onPick={(c) => update({ colour: c })} />
+            <ColourPicker key={sel} label="Design colour" quick={colours} value={current.colour} onPick={(c) => update({ colour: c })} />
             <Slider label="Size" min={0.2} max={1.8} step={0.05} value={current.size} onChange={(v) => update({ size: v })} />
             <Slider label="Across" min={5} max={95} step={1} value={current.x} onChange={(v) => update({ x: v })} />
             <Slider label="Up/down" min={5} max={95} step={1} value={current.y} onChange={(v) => update({ y: v })} />

@@ -199,8 +199,8 @@ export function Setup({ slot, onCancel, onStart }: { slot: number; onCancel: () 
               </button>
             </div>
           </label>
-          <KitEditor title="Home kit" kit={kit} onChange={setKit} />
-          <KitEditor title="Away kit" kit={awayKit} onChange={setAwayKit} />
+          <KitEditor title="Home kit" kit={kit} onChange={setKit} quick={[awayKit.primary, awayKit.secondary]} />
+          <KitEditor title="Away kit" kit={awayKit} onChange={setAwayKit} quick={[kit.primary, kit.secondary]} />
           <CrestEditor badge={badge} kit={kit} onChange={setBadge} />
         </div>
       )}
