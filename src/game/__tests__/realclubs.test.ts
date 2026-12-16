@@ -40,17 +40,17 @@ describe('look-alike real clubs', () => {
     const top = s.groups.find((g) => g.tier === 1)!;
     const names = top.clubIds.map((id) => s.clubs[id].name).sort();
     expect(names).toEqual(list.slice(0, top.clubIds.length).map((c) => c.name).sort());
-    const red = Object.values(s.clubs).find((c) => c.name === 'Manchester Red')!;
+    const red = Object.values(s.clubs).find((c) => c.name === 'Manchester Unity')!;
     expect(red.kit.primary).toBe('#da291c');
-    expect(red.shortName).toBe('Man Red');
+    expect(red.shortName).toBe('Man Unity');
     expect(red.badge.icon).toBe('♆');
     const all = Object.values(s.clubs).map((c) => c.name);
     expect(new Set(all).size).toBe(all.length);
   });
 
   it('never gives an AI club the name the player chose', () => {
-    const s = newGame('ENG', 'Manchester Red');
-    expect(Object.values(s.clubs).filter((c) => c.name === 'Manchester Red')).toHaveLength(1);
-    expect(s.clubs[s.playerClubId].name).toBe('Manchester Red');
+    const s = newGame('ENG', 'Manchester Unity');
+    expect(Object.values(s.clubs).filter((c) => c.name === 'Manchester Unity')).toHaveLength(1);
+    expect(s.clubs[s.playerClubId].name).toBe('Manchester Unity');
   });
 });
